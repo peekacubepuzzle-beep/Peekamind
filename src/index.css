@@ -1,0 +1,538 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fredoka", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-game-ink: #231942;
+  --color-game-parchment: #FFF4DC;
+  --color-game-parchment-deep: #F3E0B8;
+  --color-mint: #2ED573;
+  --color-mint-dark: #169B4D;
+  --color-gold: #FFC72C;
+  --color-gold-dark: #D68600;
+  --color-coral: #FF6B4A;
+  --color-coral-dark: #C8381E;
+  --color-lavender: #9B6DFF;
+  --color-lavender-dark: #6333CC;
+  --color-sky: #3CA7FF;
+  --color-sky-dark: #166BC2;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    font-family: var(--font-sans);
+    background-color: #231942;
+    color: #231942;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bold outlined mobile-game typography (Clash Royale / Spellrift feel) */
+.game-text-outline {
+  font-family: var(--font-display);
+  color: #FFFFFF;
+  -webkit-text-stroke: 1.5px #231942;
+  paint-order: stroke fill;
+  text-shadow: 0 2.5px 0 #231942;
+}
+
+.game-text-outline-sm {
+  font-family: var(--font-display);
+  color: #FFFFFF;
+  -webkit-text-stroke: 1px #231942;
+  paint-order: stroke fill;
+  text-shadow: 0 1.5px 0 #231942;
+}
+
+.game-text-outline-lg {
+  font-family: var(--font-display);
+  color: #FFFFFF;
+  -webkit-text-stroke: 2.5px #231942;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #231942;
+}
+
+/* Chunky parchment modal panel with balanced mobile border & shadow */
+.game-modal {
+  background: linear-gradient(180deg, #FFF9EC 0%, #FBEACA 100%);
+  border: 3px solid #231942;
+  border-radius: 22px;
+  box-shadow:
+    0 5px 0 #231942,
+    0 12px 24px rgba(20, 12, 42, 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+@media (min-width: 640px) {
+  .game-modal {
+    border-width: 3.5px;
+    border-radius: 26px;
+    box-shadow:
+      0 8px 0 #231942,
+      0 18px 34px rgba(20, 12, 42, 0.45),
+      inset 0 3px 0 rgba(255, 255, 255, 0.9);
+  }
+}
+
+/* Dark indigo game HUD frame with room for inner beveled buttons */
+.game-hud-bar {
+  background: linear-gradient(180deg, #3B2D6B 0%, #261B4D 100%);
+  border: 2.5px solid #160F30;
+  box-shadow:
+    0 4px 0 #160F30,
+    inset 0 2px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Compact clue card for gameplay (never dominates mobile screen) */
+.game-clue-card {
+  background: linear-gradient(180deg, #FFF9EB 0%, #F7E8CA 100%);
+  border: 2.5px solid #231942;
+  border-radius: 16px;
+  box-shadow:
+    0 4px 0 #231942,
+    inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Vibrant glossy resource chip */
+.game-chip {
+  background: #1B1238;
+  border: 2px solid #4A3982;
+  border-radius: 999px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* Classic Gamepack/Spellrift Ribbon Banner */
+.game-ribbon-gold {
+  background: linear-gradient(180deg, #FFE26A 0%, #FFA71A 65%, #EE8100 100%);
+  border: 3px solid #231942;
+  box-shadow:
+    0 5px 0 #231942,
+    inset 0 3px 0 rgba(255, 255, 255, 0.65);
+}
+
+.game-ribbon-purple {
+  background: linear-gradient(180deg, #C792FF 0%, #9353FF 65%, #7334E6 100%);
+  border: 3px solid #231942;
+  box-shadow:
+    0 5px 0 #231942,
+    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+}
+
+.game-ribbon-mint {
+  background: linear-gradient(180deg, #62F09D 0%, #20C969 65%, #129E4F 100%);
+  border: 3px solid #231942;
+  box-shadow:
+    0 5px 0 #231942,
+    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* Tactile glossy 3D button with top inner specular pill + bottom extrusion */
+.game-btn {
+  position: relative;
+  border: 3px solid #231942;
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 110ms ease;
+  overflow: hidden;
+}
+
+.game-btn::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  right: 6px;
+  height: 38%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.05) 100%);
+  pointer-events: none;
+}
+
+.game-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.game-btn:active:not(:disabled) {
+  transform: translateY(3px) scale(0.985);
+}
+
+.game-btn-green {
+  background: linear-gradient(180deg, #5BF28D 0%, #20C85E 70%, #16A34A 100%);
+  box-shadow: 0 5px 0 #0F6A31, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+}
+
+.game-btn-gold {
+  background: linear-gradient(180deg, #FFE46B 0%, #FFB017 72%, #EA8A00 100%);
+  box-shadow: 0 5px 0 #9E5600, inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+  color: #FFFFFF;
+}
+
+.game-btn-purple {
+  background: linear-gradient(180deg, #C792FF 0%, #8C4EFF 70%, #6A2CD9 100%);
+  box-shadow: 0 5px 0 #46179C, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+}
+
+.game-btn-blue {
+  background: linear-gradient(180deg, #74C7FF 0%, #2E96FF 70%, #1A72E0 100%);
+  box-shadow: 0 5px 0 #104999, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+}
+
+.game-btn-coral {
+  background: linear-gradient(180deg, #FF947A 0%, #FF5E3A 70%, #DF3E1F 100%);
+  box-shadow: 0 5px 0 #8F220E, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+}
+
+.game-btn-cream {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF1D0 75%, #F2D8A0 100%);
+  box-shadow: 0 5px 0 #B58C45, inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+  color: #231942;
+}
+
+.game-btn-red {
+  background: linear-gradient(180deg, #FF7A7A 0%, #F03535 72%, #C91D1D 100%);
+  box-shadow: 0 4px 0 #7E1111, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+}
+
+/* Chunky collectible world/level tile card */
+.game-card {
+  border: 3px solid #231942;
+  border-radius: 20px;
+  box-shadow:
+    0 6px 0 #231942,
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease;
+}
+
+.game-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+}
+
+.game-card:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+/* Subtle glossy highlight strip on parchment cards */
+.game-slot {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF0D8 100%);
+  border: 2.5px solid #231942;
+  border-radius: 16px;
+  box-shadow: inset 0 -2px 0 rgba(35, 25, 66, 0.08);
+}
+
+/* Chunky progress bar track */
+.game-progress-track {
+  background: #1B1238;
+  border: 2px solid #231942;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+
+.game-progress-fill {
+  background: linear-gradient(180deg, #74F89A 0%, #24CE64 65%, #16A34A 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* ==== EXACT WORLD SELECT MOCKUP SYSTEM ==== */
+.world-select-backdrop {
+  background:
+    radial-gradient(ellipse 80% 42% at 50% 14%, #514099 0%, rgba(56, 44, 112, 0.35) 55%, transparent 100%),
+    radial-gradient(ellipse 90% 70% at 50% 55%, #34296D 0%, #241B4D 65%, #1B143D 100%);
+}
+
+.game-title-gold {
+  font-family: var(--font-display);
+  background: linear-gradient(180deg, #FFFDF0 0%, #FFE47A 58%, #FFBF38 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #5C2F00) drop-shadow(0 3px 0 #231942);
+  -webkit-text-stroke: 1.5px #542B00;
+  paint-order: stroke fill;
+}
+
+.world-top-bar {
+  background: linear-gradient(180deg, #3A2F72 0%, #2B2158 100%);
+  border-bottom: 3px solid #171033;
+  box-shadow:
+    0 5px 18px rgba(13, 8, 30, 0.55),
+    inset 0 -2px 0 rgba(255, 255, 255, 0.08);
+}
+
+.world-resource-pill {
+  background: linear-gradient(180deg, #1E1540 0%, #2B1F56 100%);
+  border: 2px solid #594798;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.48),
+    0 2px 0 rgba(16, 10, 38, 0.65);
+}
+
+.world-parchment-card {
+  position: relative;
+  background: linear-gradient(180deg, #FFF8E7 0%, #F7E8C9 100%);
+  border: 3px solid #2A1E52;
+  border-radius: 18px;
+  box-shadow:
+    0 5px 0 #1B123A,
+    0 10px 18px rgba(15, 10, 36, 0.42),
+    inset 0 0 0 3px #EAD6B1,
+    inset 0 3px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1), filter 130ms ease, box-shadow 130ms ease;
+}
+
+.world-parchment-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.03);
+}
+
+.world-parchment-card:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 #1B123A,
+    0 4px 10px rgba(15, 10, 36, 0.38),
+    inset 0 0 0 3px #EAD6B1;
+}
+
+.world-parchment-locked {
+  background: linear-gradient(180deg, #DFD3BC 0%, #C7B9A0 100%);
+  box-shadow:
+    0 5px 0 #1B123A,
+    inset 0 0 0 3px #B9AA8F,
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.world-ribbon-tag {
+  position: relative;
+  border: 2px solid #2A1E52;
+  border-radius: 5px;
+  box-shadow:
+    0 2.5px 0 rgba(35, 25, 66, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.world-ribbon-tag::before,
+.world-ribbon-tag::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  width: 8px;
+  height: calc(100% - 2px);
+  background: inherit;
+  filter: brightness(0.76);
+  border: 2px solid #2A1E52;
+  z-index: -1;
+}
+
+.world-ribbon-tag::before {
+  left: -6px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 40% 50%);
+}
+
+.world-ribbon-tag::after {
+  right: -6px;
+  clip-path: polygon(0 0, 100% 0, 60% 50%, 100% 100%, 0 100%);
+}
+
+@media (min-width: 640px) {
+  .world-ribbon-tag::before,
+  .world-ribbon-tag::after {
+    width: 10px;
+  }
+
+  .world-ribbon-tag::before {
+    left: -8px;
+  }
+
+  .world-ribbon-tag::after {
+    right: -8px;
+  }
+}
+
+.world-progress-track {
+  background: #3B2D63;
+  border: 2px solid #261B4A;
+  border-radius: 999px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+}
+
+.world-progress-fill {
+  background: linear-gradient(180deg, #8EF96B 0%, #44D63B 58%, #25AE28 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.52);
+  border-radius: 999px;
+}
+
+.bottom-dock {
+  background: linear-gradient(180deg, #322663 0%, #23194B 100%);
+  border-top: 3px solid #59469B;
+  box-shadow: 0 -6px 24px rgba(10, 6, 26, 0.65);
+}
+
+.bottom-dock-active-tab {
+  background: linear-gradient(180deg, #745BD2 0%, #4C389C 60%, #3E2D82 100%);
+  border-top: 3.5px solid #FFD866;
+  border-left: 3px solid #FFD866;
+  border-right: 3px solid #FFD866;
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow:
+    0 -4px 16px rgba(255, 216, 102, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* ==== POPUP MODAL SYSTEM (DAILY PUZZLE / VICTORY! / HINT / PAUSE) ==== */
+.popup-parchment {
+  background: linear-gradient(180deg, #FFF9EB 0%, #F7E8CA 100%);
+  border: 4px solid #30245B;
+  border-radius: 28px;
+  box-shadow:
+    0 9px 0 #1C133D,
+    0 22px 44px rgba(10, 5, 28, 0.62),
+    inset 0 0 0 4px #EAD6B2,
+    inset 0 5px 0 rgba(255, 255, 255, 0.9);
+}
+
+.popup-well {
+  background: linear-gradient(180deg, #F1E1C2 0%, #F6E9CE 100%);
+  border: 2.5px solid #DFCA9F;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 3px 6px rgba(92, 62, 22, 0.14),
+    0 2px 0 rgba(255, 255, 255, 0.7);
+}
+
+.btn-bevel-green {
+  position: relative;
+  background: linear-gradient(180deg, #74F458 0%, #34C936 62%, #1FA328 100%);
+  border: 3px solid #F3E2C1;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 2.5px #2A1E52,
+    0 5px 0 #2A1E52,
+    inset 0 -3px 0 rgba(12, 82, 20, 0.38),
+    inset 0 3px 0 rgba(255, 255, 255, 0.45);
+  overflow: hidden;
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 110ms ease;
+}
+
+.btn-bevel-green::before,
+.btn-bevel-gold::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  right: 8px;
+  height: 36%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
+}
+
+.btn-bevel-green:hover:not(:disabled),
+.btn-bevel-gold:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.btn-bevel-green:active:not(:disabled),
+.btn-bevel-gold:active:not(:disabled) {
+  transform: translateY(3px) scale(0.985);
+}
+
+.btn-bevel-gold {
+  position: relative;
+  background: linear-gradient(180deg, #FFE46D 0%, #FFB727 65%, #E88E0B 100%);
+  border: 3px solid #F3E2C1;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 2.5px #2A1E52,
+    0 5px 0 #2A1E52,
+    inset 0 -3px 0 rgba(122, 62, 0, 0.32),
+    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 110ms ease;
+}
+
+.popup-text-gold {
+  font-family: var(--font-display);
+  color: #FFF6CC;
+  -webkit-text-stroke: 2px #5A2E00;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #3D1F00;
+}
+
+@keyframes pikoBob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-10px) rotate(3deg); }
+}
+
+.animate-piko-bob {
+  animation: pikoBob 2.4s ease-in-out infinite;
+}
+
+/* High contrast accessibility mode */
+html.high-contrast .game-modal {
+  background: #FFFFFF;
+  border-color: #0B0816;
+}
+
+html.large-text {
+  font-size: 112.5%;
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Legacy clay-btn alias so any secondary button stays cohesive */
+.clay-btn {
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 110ms ease;
+}
+.clay-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+.clay-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.985);
+}
+
+.peek-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.peek-scroll::-webkit-scrollbar-track {
+  background: rgba(35, 25, 66, 0.08);
+  border-radius: 999px;
+}
+.peek-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 226, 106, 0.35);
+  border-radius: 999px;
+}
+
