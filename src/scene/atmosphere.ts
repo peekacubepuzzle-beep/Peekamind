@@ -125,27 +125,32 @@ vec3 evaluateAtmosphereSky(
   // Sun transmittance shifts sky & Mie warmth naturally when sunDirection moves toward horizon
   vec3 sunTrans = atmoSunTransmittance(s, rayleighCoeff, mieCoeff, density);
 
-  // Rich Rayleigh zenith azure -> calm luminous horizon blue (calibrated for exposure 0.85)
-  vec3 zenithBase = vec3(0.075, 0.34, 0.78);
-  vec3 horizonBase = vec3(0.38, 0.70, 0.90);
+  // Vibrant cerulean zenith -> warm sunlit peach-sky horizon (calibrated for exposure 0.85)
+  vec3 zenithBase = vec3(0.065, 0.34, 0.90);
+  vec3 horizonBase = vec3(0.68, 0.69, 0.72);
   vec3 rayleighTint = clamp(rayleighCoeff / vec3(0.18, 0.48, 0.96), 0.35, 1.8);
 
   vec3 zenithCol = zenithBase * mix(vec3(1.0), rayleighTint, 0.55);
-  vec3 horizonCol = horizonBase * mix(vec3(1.0), rayleighTint, 0.28);
+  vec3 horizonCol = horizonBase * mix(vec3(1.0), rayleighTint, 0.2);
 
-  // Subtle warm golden-peach shift near horizon during low sun angles
-  vec3 sunsetHorizon = vec3(1.02, 0.52, 0.28);
+  // Dreamy soft peach-gold warmth along the lower horizon band (just like storybook sky art)
+  float warmBand = exp(-abs(d.y - 0.01) * 5.2) * dayFactor;
+  horizonCol = mix(horizonCol, vec3(0.95, 0.72, 0.52), 0.42);
+
+  // Stronger warm golden-peach shift during low sun angles
+  vec3 sunsetHorizon = vec3(1.05, 0.52, 0.28);
   vec3 sunsetZenith = vec3(0.14, 0.22, 0.48);
   zenithCol = mix(zenithCol, sunsetZenith, sunsetFactor * 0.72);
-  horizonCol = mix(horizonCol, sunsetHorizon, sunsetFactor * 0.75);
+  horizonCol = mix(horizonCol, sunsetHorizon, sunsetFactor * 0.72);
 
   float rPhase = atmoRayleighPhase(cosTheta);
-  float rBoost = mix(0.92, 1.18, clamp(rPhase * 4.2, 0.0, 1.0));
+  float rBoost = mix(0.94, 1.16, clamp(rPhase * 4.2, 0.0, 1.0));
   vec3 skyCol = mix(zenithCol, horizonCol, horizonBand) * rBoost;
+  skyCol = mix(skyCol, vec3(0.96, 0.76, 0.56), warmBand * 0.34);
 
-  // Blend slightly darker misty blue beneath the horizon so floating islands sit in airy sky depth
-  vec3 lowerCol = mix(horizonCol * 0.84, vec3(0.28, 0.54, 0.72), 0.45);
-  skyCol = mix(skyCol, lowerCol, lowerSky * 0.72);
+  // Blend soft golden-apricot cloud glow beneath the horizon so floating islands feel sunlit
+  vec3 lowerCol = mix(vec3(0.76, 0.68, 0.64), vec3(0.92, 0.72, 0.52), 0.48);
+  skyCol = mix(skyCol, lowerCol, lowerSky * 0.78);
 
   // Mie forward scattering glow around sunDirection (comfortably bounded to avoid whiteout)
   float mPhase = atmoMiePhase(cosTheta, mieG);

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Clock,
   Download,
   HelpCircle,
+  Home,
   Info,
   Play,
   Shield,
@@ -53,6 +54,7 @@ import {
   WORLD_RIBBON_STYLES,
 } from './GameIcons';
 import { CardFrameTone, CollectibleCard, SpotlightCardDeck } from './CollectibleCard';
+import { AmbientBackdropFx, pickRandomStageAnim } from './UiFxLayer';
 
 interface MenuScreensProps {
   route: ScreenRoute;
@@ -78,7 +80,7 @@ const RibbonHeader: React.FC<{
 }> = ({ title, tone = 'gold', onClose }) => {
   if (!onClose && tone === 'gold') {
     return (
-      <div className="relative mx-auto flex w-full max-w-[360px] items-center justify-center py-1 select-none">
+      <div className="fx-ribbon-drop relative mx-auto flex w-full max-w-[360px] items-center justify-center py-1 select-none">
         <img
           src="./assets/ui/ribbon_gold_modal.png?v=3"
           alt=""
@@ -91,11 +93,11 @@ const RibbonHeader: React.FC<{
         </span>
         <GameSparkles
           size={36}
-          className="pointer-events-none absolute -top-2 right-5 w-8 sm:w-9 opacity-90"
+          className="fx-twinkle pointer-events-none absolute -top-2 right-5 w-8 sm:w-9 opacity-90"
         />
         <GameSparkles
           size={28}
-          className="pointer-events-none absolute top-0 left-6 w-6 sm:w-7 opacity-75 -scale-x-100"
+          className="fx-twinkle-slow pointer-events-none absolute top-0 left-6 w-6 sm:w-7 opacity-75 -scale-x-100"
         />
       </div>
     );
@@ -105,7 +107,7 @@ const RibbonHeader: React.FC<{
     const ribbonSrc =
       tone === 'mint' ? './assets/ui/ribbon_mint_modal.png?v=3' : './assets/ui/ribbon_gold_modal.png?v=3';
     return (
-      <div className="relative -mt-12 mb-2 flex items-center justify-center select-none">
+      <div className="fx-ribbon-drop relative -mt-12 mb-2 flex items-center justify-center select-none">
         <div className="relative flex w-full max-w-[340px] items-center justify-center pointer-events-none">
           <img
             src={ribbonSrc}
@@ -139,7 +141,7 @@ const RibbonHeader: React.FC<{
   }
 
   return (
-    <div className="relative -mt-9 mb-3 flex items-center justify-center px-10">
+    <div className="fx-ribbon-drop relative -mt-9 mb-3 flex items-center justify-center px-10">
       <div className="game-ribbon-purple flex max-w-full items-center gap-2 sm:gap-3 rounded-2xl px-4 sm:px-6 py-2 shadow-md pointer-events-none">
         <span className="h-2.5 w-2.5 shrink-0 rotate-45 bg-[#FFF4D6] border-2 border-[#231942]" aria-hidden="true" />
         <h2 className="game-text-outline text-lg sm:text-2xl font-bold tracking-wide whitespace-nowrap truncate">
@@ -213,7 +215,7 @@ const BottomGameNav: React.FC<{
   return (
     <nav
       aria-label="Main navigation"
-      className="pointer-events-auto bottom-dock fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-center px-1 pb-[env(safe-area-inset-bottom)]"
+      className="fx-slide-up pointer-events-auto bottom-dock fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-center px-1 pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex w-full max-w-[680px] items-end justify-between">
         {tabs.map((tab, idx) => {
@@ -290,6 +292,16 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
   const todayKey = getTodayDateKey();
   const dailyDone = Boolean(save.dailyHistory[todayKey]);
 
+  const prevRouteRef = useRef<ScreenRoute>(route);
+  const [animSeed, setAnimSeed] = useState<number>(() => Math.floor(Math.random() * 4));
+  useEffect(() => {
+    if (prevRouteRef.current !== route) {
+      prevRouteRef.current = route;
+      setAnimSeed((prev) => prev + 1 + Math.floor(Math.random() * 3));
+    }
+  }, [route]);
+  const stageAnim = pickRandomStageAnim(animSeed);
+
   const handleExport = () => {
     const blob = new Blob([exportSaveAsJson(save)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -302,19 +314,20 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   /* EXACT TOP RESOURCE BAR matching image_632a6665.png with precision mobile spacing */
   const TopGameBar = (
-    <header className="pointer-events-auto world-top-bar fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-      <div className="flex w-full max-w-[680px] items-center justify-between gap-2.5 sm:gap-4">
+    <header className="fx-slide-down pointer-events-auto world-top-bar fixed inset-x-0 top-0 z-30 flex justify-center px-2.5 sm:px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+      <div className="flex w-full max-w-[680px] items-center justify-between gap-2 sm:gap-3.5">
         {/* Piko circular avatar overlapping cleanly */}
         <button
+          type="button"
           onClick={() => onNavigate('profile')}
           aria-label={locale === 'id-ID' ? 'Profil pemain' : 'Player profile'}
-          className="relative shrink-0 transition-transform hover:scale-105 active:scale-95"
+          className="relative shrink-0 cursor-pointer transition-transform hover:scale-105 active:scale-95"
         >
           <img
             src="./assets/ui/avatar_piko.png?v=3"
             alt={save.playerName}
             draggable={false}
-            className="h-12 w-12 sm:h-15 sm:w-15 -mb-2.5 select-none object-contain drop-shadow-[0_4px_10px_rgba(12,7,30,0.34)]"
+            className="h-11 w-11 sm:h-15 sm:w-15 -mb-2.5 select-none object-contain drop-shadow-[0_4px_10px_rgba(12,7,30,0.34)]"
           />
           <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#1B1338] bg-[#FFE26A] px-1.5 py-[1px] font-display text-[9.5px] font-bold leading-none text-[#2A1E52] tabular-nums shadow">
             Lv{levelInfo.level}
@@ -322,54 +335,69 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
         </button>
 
         {/* Star & Streak dark-indigo recessed pills with protruding 3D icons */}
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-3.5 sm:gap-5 px-1">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-3 sm:gap-5 px-0.5 sm:px-1">
           <button
+            type="button"
             onClick={() => onNavigate('stats')}
-            className="world-resource-pill relative flex min-w-0 flex-1 max-w-[126px] items-center justify-center py-1 pl-7 pr-2.5 sm:py-1.5 sm:pl-9 sm:pr-3.5 transition-transform hover:brightness-110 active:scale-95"
+            className="world-resource-pill relative flex min-w-0 flex-1 max-w-[122px] items-center justify-center py-1 pl-6 pr-2 sm:py-1.5 sm:pl-9 sm:pr-3.5 cursor-pointer transition-transform hover:brightness-110 active:scale-95"
           >
             <img
               src="./assets/ui/star_gold.png?v=3"
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute -left-2.5 h-8 w-8 sm:-left-3 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
+              className="pointer-events-none absolute -left-2.5 h-7.5 w-7.5 sm:-left-3 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
-            <span className="game-text-outline-sm text-[12.5px] sm:text-base font-bold tabular-nums truncate">
+            <span className="game-text-outline-sm text-[12px] sm:text-base font-bold tabular-nums truncate">
               {totalStars.toLocaleString()}
             </span>
           </button>
 
           <button
+            type="button"
             onClick={() => onNavigate('daily')}
-            className="world-resource-pill relative flex min-w-0 flex-1 max-w-[140px] items-center justify-center py-1 pl-6 pr-2.5 sm:py-1.5 sm:pl-8 sm:pr-3.5 transition-transform hover:brightness-110 active:scale-95"
+            className="world-resource-pill relative flex min-w-0 flex-1 max-w-[136px] items-center justify-center py-1 pl-5.5 pr-2 sm:py-1.5 sm:pl-8 sm:pr-3.5 cursor-pointer transition-transform hover:brightness-110 active:scale-95"
           >
             <img
               src="./assets/ui/flame_icon.png?v=3"
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute -left-2 h-8 w-8 sm:-left-2.5 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
+              className="pointer-events-none absolute -left-2 h-7.5 w-7.5 sm:-left-2.5 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
-            <span className="game-text-outline-sm text-[12.5px] sm:text-base font-bold tabular-nums whitespace-nowrap truncate">
+            <span className="game-text-outline-sm text-[12px] sm:text-base font-bold tabular-nums whitespace-nowrap truncate">
               {save.currentStreak} Streak
             </span>
           </button>
         </div>
 
-        {/* Glossy sky-blue beveled Settings gear button */}
-        <button
-          onClick={() => onNavigate('settings')}
-          aria-label={locale === 'id-ID' ? 'Pengaturan' : 'Settings'}
-          className="shrink-0 transition-transform hover:scale-105 hover:brightness-105 active:scale-95"
-        >
-          <img
-            src="./assets/ui/settings_btn.png?v=3"
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="h-10 w-10 sm:h-12 sm:w-12 select-none object-contain drop-shadow-[0_4px_9px_rgba(12,7,30,0.34)]"
-          />
-        </button>
+        {/* Home & Settings action buttons */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('title')}
+            aria-label={locale === 'id-ID' ? 'Kembali ke Home' : 'Back to Home'}
+            title={locale === 'id-ID' ? 'Home' : 'Home'}
+            className="game-btn game-btn-gold flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl !border-[2.5px] cursor-pointer"
+          >
+            <Home className="h-4.5 w-4.5 sm:h-5 sm:w-5 stroke-[2.6]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            aria-label={locale === 'id-ID' ? 'Pengaturan' : 'Settings'}
+            className="shrink-0 cursor-pointer transition-transform hover:scale-105 hover:brightness-105 active:scale-95"
+          >
+            <img
+              src="./assets/ui/settings_btn.png?v=3"
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="h-9.5 w-9.5 sm:h-12 sm:w-12 select-none object-contain drop-shadow-[0_4px_9px_rgba(12,7,30,0.34)]"
+            />
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -378,11 +406,12 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
   if (route === 'hub') {
     return (
       <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
+        <AmbientBackdropFx />
         {TopGameBar}
 
         {/* Scrollable 2-column World Select stage */}
-        <main className="peek-scroll flex-1 overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[72px] sm:pt-[84px] pb-[94px] sm:pb-[102px]">
-          <div className="mx-auto w-full max-w-[660px] space-y-3 sm:space-y-4">
+        <main className="peek-scroll relative z-10 flex-1 overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[72px] sm:pt-[84px] pb-[94px] sm:pb-[102px]">
+          <div key={`stage-${route}`} className={`${stageAnim} mx-auto w-full max-w-[660px] space-y-3 sm:space-y-4`}>
             {/* Arched golden ribbon banner */}
             <div className="pt-1 pb-0.5">
               <RibbonHeader
@@ -393,7 +422,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
             {/* 2 x 5 Cream Parchment Isometric World Cards */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-              {WORLDS.map((w) => {
+              {WORLDS.map((w, idx) => {
                 const solvedInWorld = Object.keys(save.levelProgress).filter((k) =>
                   k.startsWith(`${w.id}:`),
                 ).length;
@@ -412,7 +441,13 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                       onSelectWorld(w.id);
                       onNavigate('levels');
                     }}
-                    className={`world-parchment-card flex min-w-0 flex-col justify-between px-2 pb-2 pt-2 sm:px-3 sm:pb-2.5 sm:pt-2.5 text-left ${
+                    style={
+                      {
+                        '--stagger-i': idx,
+                        '--card-tilt': idx % 2 === 0 ? '-1.4deg' : '1.4deg',
+                      } as React.CSSProperties
+                    }
+                    className={`fx-card-in world-parchment-card flex min-w-0 flex-col justify-between px-2 pb-2 pt-2 sm:px-3 sm:pb-2.5 sm:pt-2.5 text-left ${
                       locked ? 'world-parchment-locked cursor-not-allowed' : ''
                     }`}
                   >
@@ -482,7 +517,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-1">
               <button
                 onClick={onQuickPlay}
-                className="game-btn game-btn-green flex min-h-[44px] min-w-0 items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-2"
+                className="fx-shimmer-host game-btn game-btn-green flex min-h-[44px] min-w-0 items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-2"
               >
                 <Play className="h-3.5 w-3.5 shrink-0 fill-white stroke-[#231942]" />
                 <span className="game-text-outline-sm text-[11px] sm:text-sm font-bold truncate">
@@ -534,9 +569,13 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
     content: React.ReactNode,
   ) => (
     <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
+      <AmbientBackdropFx />
       {TopGameBar}
-      <main className="flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[102px] sm:pt-[114px] pb-[92px] sm:pb-[100px]">
-        <div className="pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal px-3 sm:px-4 pt-4 pb-3.5">
+      <main className="relative z-10 flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[102px] sm:pt-[114px] pb-[92px] sm:pb-[100px]">
+        <div
+          key={`stage-${route}`}
+          className={`${stageAnim} pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal px-3 sm:px-4 pt-4 pb-3.5`}
+        >
           <RibbonHeader title={title} tone={tone} onClose={() => onNavigate('hub')} />
           <div className="peek-scroll flex-1 overflow-y-auto pl-1.5 pr-2.5 pt-1.5 pb-5">{content}</div>
         </div>
@@ -590,7 +629,8 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                   <button
                     key={n}
                     onClick={() => onStartLevel(world.id, n, 'adventure')}
-                    className={`game-btn flex min-h-[60px] flex-col items-center justify-center rounded-2xl ${
+                    style={{ '--stagger-i': Math.min(i + (tier.range[0] - 1) * 0.35, 14) } as React.CSSProperties}
+                    className={`fx-card-in game-btn flex min-h-[60px] flex-col items-center justify-center rounded-2xl ${
                       rec ? 'game-btn-green' : 'game-btn-cream'
                     }`}
                   >
@@ -620,9 +660,13 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       .slice(0, 5);
     return (
       <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
+        <AmbientBackdropFx />
         {TopGameBar}
-        <main className="peek-scroll flex flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[108px] sm:pt-[116px] pb-[94px] sm:pb-[98px]">
-          <div className="relative my-auto w-full max-w-[min(380px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5">
+        <main className="peek-scroll relative z-10 flex flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[108px] sm:pt-[116px] pb-[94px] sm:pb-[98px]">
+          <div
+            key={`stage-${route}`}
+            className={`${stageAnim} relative my-auto w-full max-w-[min(380px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5`}
+          >
             {/* Mint-teal arched ribbon + glossy circular red X */}
             <RibbonHeader
               title={locale === 'id-ID' ? 'PUZZLE HARIAN' : 'DAILY PUZZLE'}
@@ -634,7 +678,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             <div className="popup-well relative flex min-h-[156px] items-center justify-center overflow-visible p-4">
               <GameSparkles
                 size={34}
-                className="pointer-events-none absolute left-3 top-3 w-8 opacity-90"
+                className="fx-twinkle pointer-events-none absolute left-3 top-3 w-8 opacity-90"
               />
               <img
                 src="./assets/ui/daily_tower_art.png?v=3"
@@ -712,7 +756,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               </button>
               <button
                 onClick={() => onStartLevel('number_tower', 1, 'daily', true)}
-                className="btn-bevel-green flex min-h-[52px] items-center justify-center px-4 py-2"
+                className="fx-shimmer-host btn-bevel-green flex min-h-[52px] items-center justify-center px-4 py-2"
               >
                 <span className="game-text-outline text-base sm:text-lg font-bold tracking-wide uppercase whitespace-nowrap">
                   {dailyDone
@@ -833,12 +877,21 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       'purple',
       <div className="space-y-3">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 px-1 pt-1">
-          {COMPANIONS.map((c) => {
+          {COMPANIONS.map((c, idx) => {
             const unlocked = isCompanionUnlocked(save, c.id);
             const active = save.selectedCompanion === c.id;
             const cardMeta = companionCards[c.id];
             return (
-              <div key={c.id} className="flex flex-col items-center">
+              <div
+                key={c.id}
+                style={
+                  {
+                    '--stagger-i': idx,
+                    '--card-tilt': idx % 2 === 0 ? '-1.8deg' : '1.8deg',
+                  } as React.CSSProperties
+                }
+                className="fx-card-in flex flex-col items-center"
+              >
                 <CollectibleCard
                   frame={cardMeta.frame}
                   artSrc={cardMeta.art}
@@ -877,7 +930,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       locale === 'id-ID' ? 'KOSMETIK' : 'STYLE',
       'gold',
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {COSMETICS.map((cos) => {
+        {COSMETICS.map((cos, idx) => {
           const unlocked = totalStars >= cos.unlockStars && completedCount >= cos.unlockCompleted;
           const active = save.selectedCosmetic === cos.id;
           return (
@@ -885,7 +938,13 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               key={cos.id}
               disabled={!unlocked}
               onClick={() => onSelectCosmetic(cos.id)}
-              className={`world-parchment-card flex flex-col items-center p-4 text-center ${
+              style={
+                {
+                  '--stagger-i': idx,
+                  '--card-tilt': idx % 2 === 0 ? '-1.4deg' : '1.4deg',
+                } as React.CSSProperties
+              }
+              className={`fx-card-in world-parchment-card flex flex-col items-center p-4 text-center ${
                 active ? '!bg-[#FFF3BF] ring-4 ring-[#FFC72C]' : ''
               } disabled:opacity-70`}
             >
@@ -927,13 +986,14 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       locale === 'id-ID' ? 'PENCAPAIAN' : 'QUESTS',
       'gold',
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {ACHIEVEMENTS.map((a) => {
+        {ACHIEVEMENTS.map((a, idx) => {
           const done = save.unlockedAchievements.includes(a.id);
           const meta = achOrbMap[a.id];
           return (
             <div
               key={a.id}
-              className={`game-slot flex items-center justify-between gap-3 p-3.5 ${
+              style={{ '--stagger-i': idx } as React.CSSProperties}
+              className={`fx-card-in game-slot flex items-center justify-between gap-3 p-3.5 ${
                 done ? 'bg-[#E5FCEF] border-[#25AE28]' : 'opacity-85'
               }`}
             >

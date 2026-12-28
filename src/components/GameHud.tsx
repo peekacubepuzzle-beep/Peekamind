@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
   ChevronDown,
   ChevronUp,
   Coins,
+  FileText,
   Lightbulb,
   Pause,
   RotateCcw,
@@ -79,15 +80,129 @@ export const GameHud: React.FC<GameHudProps> = ({
   onResetCoins,
 }) => {
   const [dockOpen, setDockOpen] = useState(true);
+  const [clueOpen, setClueOpen] = useState(true);
   const world = WORLD_BY_ID[puzzle.mode];
   const locale = settings.locale;
   const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
   const ss = String(elapsedSec % 60).padStart(2, '0');
 
+  useEffect(() => {
+    setClueOpen(true);
+  }, [puzzle.id]);
+
+  const clueMeta = (() => {
+    if (puzzle.mode === 'cube_factory' && puzzle.payload.factoryExamples) {
+      return {
+        label: locale === 'id-ID' ? 'Uji Mesin' : 'Machine Log',
+        widthClass: 'w-[186px] sm:w-[218px]',
+        maxHClass: 'max-h-[26vh]',
+        body: (
+          <div className="space-y-0.5 font-mono tabular-nums font-bold text-[#231942]">
+            {puzzle.payload.factoryExamples.map((ex, i) => (
+              <div key={i} className="flex justify-between gap-3">
+                <span>{ex.input} →</span>
+                <span className="text-[#166BC2]">{ex.output}</span>
+              </div>
+            ))}
+            <div className="border-t-2 border-[#231942]/15 pt-1 flex justify-between gap-3 text-[#C8381E]">
+              <span>{puzzle.payload.factoryTestInput} →</span>
+              <span>?</span>
+            </div>
+          </div>
+        ),
+      };
+    }
+    if (
+      puzzle.mode === 'balance_master' &&
+      puzzle.payload.knownEquations &&
+      puzzle.payload.knownEquations.length > 0
+    ) {
+      return {
+        label: locale === 'id-ID' ? 'Persamaan' : 'Equations',
+        widthClass: 'max-w-[210px] sm:max-w-[240px]',
+        maxHClass: 'max-h-[26vh]',
+        body: (
+          <div className="space-y-0.5 font-mono font-bold tabular-nums text-[#231942]">
+            {puzzle.payload.knownEquations.map((eq, i) => (
+              <div key={i}>{eq}</div>
+            ))}
+          </div>
+        ),
+      };
+    }
+    if (puzzle.mode === 'little_detective' && puzzle.payload.detectiveEvidence) {
+      return {
+        label: puzzle.payload.detectiveCaseTitle || (locale === 'id-ID' ? 'Bukti Kasus' : 'Case Clues'),
+        widthClass: 'max-w-[248px] sm:max-w-[288px]',
+        maxHClass: 'max-h-[28vh]',
+        body: (
+          <div className="space-y-1">
+            {puzzle.payload.detectiveEvidence.map((ev) => (
+              <div key={ev.id} className="leading-snug font-semibold text-[#231942]">
+                <span className="font-extrabold" style={{ color: ev.color }}>
+                  {ev.speaker}:
+                </span>{' '}
+                “{ev.statement}”
+              </div>
+            ))}
+          </div>
+        ),
+      };
+    }
+    if (puzzle.mode === 'logic_village' && puzzle.payload.clues) {
+      return {
+        label: locale === 'id-ID' ? 'Aturan Desa' : 'Village Clues',
+        widthClass: 'max-w-[242px] sm:max-w-[278px]',
+        maxHClass: 'max-h-[28vh]',
+        body: (
+          <div className="space-y-1">
+            {puzzle.payload.clues.map((c) => {
+              const ok =
+                villageOrder.length === (puzzle.payload.villagers?.length ?? 0) &&
+                evaluateVillageClue(c, villageOrder);
+              return (
+                <div
+                  key={c.id}
+                  className={`flex items-start gap-1.5 leading-snug font-bold ${
+                    ok ? 'text-[#169B4D]' : 'text-[#231942]'
+                  }`}
+                >
+                  {ok ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#169B4D] stroke-[3] mt-0.5" />
+                  ) : (
+                    <X className="h-3.5 w-3.5 shrink-0 text-[#9A8BB8] mt-0.5" />
+                  )}
+                  <span>{c.text}</span>
+                </div>
+              );
+            })}
+          </div>
+        ),
+      };
+    }
+    if (puzzle.mode === 'smart_delivery' && puzzle.payload.routeEdges) {
+      return {
+        label: locale === 'id-ID' ? 'Peta Jarak' : 'Road Costs',
+        widthClass: 'w-[192px] sm:w-[224px]',
+        maxHClass: 'max-h-[26vh]',
+        body: (
+          <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5 font-mono font-bold tabular-nums text-[#231942]">
+            {puzzle.payload.routeEdges.map((e, i) => (
+              <div key={i} className="whitespace-nowrap">
+                {e.from}-{e.to}: {puzzle.payload.costMetric === 'minutes' ? e.minutes : e.distance}
+              </div>
+            ))}
+          </div>
+        ),
+      };
+    }
+    return null;
+  })();
+
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-hidden px-3 pt-[max(0.65rem,env(safe-area-inset-top))] pb-[max(0.95rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-4">
       {/* TOP PERIMETER GAME HUD BAR — clean 2-row layout on mobile, 1-row split on desktop */}
-      <div className="w-full max-w-[960px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div className="fx-slide-down w-full max-w-[960px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         {/* Left/Primary bar: Back + World Badge + Title/Level + (Pause on mobile) */}
         <div
           className={`pointer-events-auto flex w-full sm:w-auto items-center gap-2 rounded-2xl game-hud-bar px-2.5 pt-2 pb-2.5 ${
@@ -187,103 +302,49 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
-      {/* UNOBSTRUCTED 3D CENTER — sleek compact clue card only when puzzle needs text */}
+      {/* UNOBSTRUCTED 3D CENTER — collapsible clue card that folds into a tiny pill */}
       <div className="my-2 flex flex-1 min-h-0 flex-col items-end justify-start gap-2 pointer-events-none w-full max-w-[960px] mx-auto overflow-hidden px-1 pt-0.5 pb-2">
-        {puzzle.mode === 'cube_factory' && puzzle.payload.factoryExamples && (
-          <div className="pointer-events-auto game-clue-card peek-scroll max-h-[26vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs w-[178px] sm:w-[210px]">
-            <div className="font-display font-bold text-[#231942] mb-1">
-              {locale === 'id-ID' ? 'Uji Mesin' : 'Machine Log'}
-            </div>
-            <div className="space-y-0.5 font-mono tabular-nums font-bold text-[#231942]">
-              {puzzle.payload.factoryExamples.map((ex, i) => (
-                <div key={i} className="flex justify-between gap-3">
-                  <span>{ex.input} →</span>
-                  <span className="text-[#166BC2]">{ex.output}</span>
-                </div>
-              ))}
-              <div className="border-t-2 border-[#231942]/15 pt-1 flex justify-between gap-3 text-[#C8381E]">
-                <span>{puzzle.payload.factoryTestInput} →</span>
-                <span>?</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {puzzle.mode === 'balance_master' && puzzle.payload.knownEquations && puzzle.payload.knownEquations.length > 0 && (
-          <div className="pointer-events-auto game-clue-card peek-scroll max-h-[26vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs max-w-[200px] sm:max-w-[230px]">
-            <div className="font-display font-bold text-[#231942] mb-1">
-              {locale === 'id-ID' ? 'Persamaan' : 'Equations'}
-            </div>
-            <div className="space-y-0.5 font-mono font-bold tabular-nums text-[#231942]">
-              {puzzle.payload.knownEquations.map((eq, i) => (
-                <div key={i}>{eq}</div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {puzzle.mode === 'little_detective' && puzzle.payload.detectiveEvidence && (
-          <div className="pointer-events-auto game-clue-card peek-scroll max-h-[28vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs max-w-[240px] sm:max-w-[280px] space-y-1">
-            <div className="font-display font-bold text-[#231942]">
-              {puzzle.payload.detectiveCaseTitle}
-            </div>
-            {puzzle.payload.detectiveEvidence.map((ev) => (
-              <div key={ev.id} className="leading-snug font-semibold text-[#231942]">
-                <span className="font-extrabold" style={{ color: ev.color }}>
-                  {ev.speaker}:
-                </span>{' '}
-                “{ev.statement}”
-              </div>
-            ))}
-          </div>
-        )}
-
-        {puzzle.mode === 'logic_village' && puzzle.payload.clues && (
-          <div className="pointer-events-auto game-clue-card peek-scroll max-h-[28vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs max-w-[235px] sm:max-w-[270px] space-y-1">
-            <div className="font-display font-bold text-[#231942]">
-              {locale === 'id-ID' ? 'Aturan Desa' : 'Village Clues'}
-            </div>
-            {puzzle.payload.clues.map((c) => {
-              const ok =
-                villageOrder.length === (puzzle.payload.villagers?.length ?? 0) &&
-                evaluateVillageClue(c, villageOrder);
-              return (
-                <div
-                  key={c.id}
-                  className={`flex items-start gap-1.5 leading-snug font-bold ${
-                    ok ? 'text-[#169B4D]' : 'text-[#231942]'
-                  }`}
+        {clueMeta &&
+          (clueOpen ? (
+            <div
+              key="clue-open"
+              className={`fx-feedback-pop pointer-events-auto game-clue-card flex flex-col overflow-hidden ${clueMeta.widthClass} ${clueMeta.maxHClass} text-[11px] sm:text-xs`}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#231942]/12 bg-[#F3E2BF]/80 px-3 py-1.5">
+                <span className="font-display font-bold text-[#231942] truncate">
+                  {clueMeta.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setClueOpen(false)}
+                  aria-label={locale === 'id-ID' ? 'Sembunyikan keterangan' : 'Hide clues'}
+                  title={locale === 'id-ID' ? 'Sembunyikan' : 'Hide'}
+                  className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 border-[#231942] bg-[#FFF9EC] text-[#231942] transition-transform hover:bg-[#FFE4B5] active:scale-90"
                 >
-                  {ok ? (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-[#169B4D] stroke-[3] mt-0.5" />
-                  ) : (
-                    <X className="h-3.5 w-3.5 shrink-0 text-[#9A8BB8] mt-0.5" />
-                  )}
-                  <span>{c.text}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {puzzle.mode === 'smart_delivery' && puzzle.payload.routeEdges && (
-          <div className="pointer-events-auto game-clue-card peek-scroll max-h-[26vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs w-[184px] sm:w-[218px]">
-            <div className="font-display font-bold text-[#231942] mb-1">
-              {locale === 'id-ID' ? 'Peta Jarak' : 'Road Costs'}
+                  <X className="h-3.5 w-3.5 stroke-[3]" />
+                </button>
+              </div>
+              <div className="peek-scroll flex-1 overflow-y-auto px-3 py-2">
+                {clueMeta.body}
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5 font-mono font-bold tabular-nums text-[#231942]">
-              {puzzle.payload.routeEdges.map((e, i) => (
-                <div key={i} className="whitespace-nowrap">
-                  {e.from}-{e.to}: {puzzle.payload.costMetric === 'minutes' ? e.minutes : e.distance}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+          ) : (
+            <button
+              key="clue-pill"
+              type="button"
+              onClick={() => setClueOpen(true)}
+              aria-label={locale === 'id-ID' ? 'Tampilkan keterangan' : 'Show clues'}
+              className="fx-feedback-pop pointer-events-auto game-btn game-btn-cream inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-bold !border-[2.5px]"
+            >
+              <FileText className="h-3.5 w-3.5 shrink-0 text-[#5A4A82]" />
+              <span className="max-w-[140px] truncate text-[#231942]">{clueMeta.label}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5A4A82]" />
+            </button>
+          ))}
       </div>
 
       {/* CHUNKY COLLAPSIBLE BOTTOM ACTION DOCK — generous safe margins so shadow never clips */}
-      <div className="flex flex-col items-center w-full max-w-[920px] mx-auto shrink-0 mb-1">
+      <div className="fx-slide-up flex flex-col items-center w-full max-w-[920px] mx-auto shrink-0 mb-1">
         <button
           onClick={() => setDockOpen((v) => !v)}
           className="pointer-events-auto mb-0.5 inline-flex items-center gap-1 rounded-t-xl game-hud-bar !border-b-0 px-4 py-1 text-[11px] sm:text-xs font-bold text-white"
@@ -294,15 +355,16 @@ export const GameHud: React.FC<GameHudProps> = ({
         </button>
 
         {dockOpen && (
-          <div className="pointer-events-auto w-full game-modal px-3.5 py-3 sm:px-5 sm:py-3.5">
+          <div className="fx-feedback-pop pointer-events-auto w-full game-modal px-3.5 py-3 sm:px-5 sm:py-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2.5">
               <p className="font-display text-[13.5px] sm:text-base font-bold text-[#231942] leading-snug">
                 {puzzle.prompt}
               </p>
               {feedback && (
                 <span
+                  key={feedback.text}
                   role="status"
-                  className={`text-[11.5px] sm:text-xs font-extrabold shrink-0 ${
+                  className={`fx-feedback-pop text-[11.5px] sm:text-xs font-extrabold shrink-0 ${
                     feedback.kind === 'correct'
                       ? 'text-[#169B4D]'
                       : feedback.kind === 'gentle_miss'
