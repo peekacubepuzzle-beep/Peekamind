@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COMPANIONS } from '../core/catalog';
 import { CompanionId, CosmeticId, ExpressionType } from '../core/types';
-import { makeClayNoiseTexture, makeContactShadowTexture } from './textures';
+import { makeContactShadowTexture } from './textures';
 import { createMascotFootGeo, createSquishyMascotBodyGeo } from './proceduralAssets';
+import { createMascotBodyMaterial, createMascotEyeMaterial } from './pbrMaterials';
 
 export interface CompanionRig {
   root: THREE.Group;
@@ -31,8 +32,8 @@ const sharedGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
 const sharedCheekGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.02, 12);
 const sharedMouthGeo = new THREE.TorusGeometry(0.07, 0.018, 8, 16, Math.PI);
 
-const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.02 });
-const pupilMat = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.12, metalness: 0.08 });
+const whiteMat = createMascotEyeMaterial('#FFFFFF');
+const pupilMat = createMascotEyeMaterial('#1B2430');
 const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9aa2, roughness: 0.65, metalness: 0.0 });
 const shadowMat = new THREE.MeshBasicMaterial({
   map: makeContactShadowTexture(),
@@ -153,12 +154,9 @@ export function createCompanion(
   shadow.position.y = 0.01;
   root.add(shadow);
 
-  // Capsule feet blended seamlessly into the sculpted lower body
-  const footMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(meta.color).multiplyScalar(0.82),
-    roughness: 0.5,
-    metalness: 0.04,
-  });
+  // Capsule feet blended seamlessly into the sculpted lower body (matching Satin Vinyl toy finish)
+  const footHex = `#${new THREE.Color(meta.color).multiplyScalar(0.84).getHexString()}`;
+  const footMat = createMascotBodyMaterial(footHex, maxAniso);
   const leftFoot = new THREE.Mesh(sharedFootGeo, footMat);
   leftFoot.position.set(-0.22, 0.078, 0.04);
   leftFoot.castShadow = true;
@@ -173,11 +171,7 @@ export function createCompanion(
   bodyGroup.position.y = baseY;
   root.add(bodyGroup);
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: makeClayNoiseTexture(meta.color, maxAniso),
-    roughness: 0.4,
-    metalness: 0.04,
-  });
+  const bodyMat = createMascotBodyMaterial(meta.color, maxAniso);
   const body = new THREE.Mesh(sharedBodyGeo, bodyMat);
   body.castShadow = true;
   body.receiveShadow = true;

@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { makeClayNoiseTexture, makeGroundMeadowTexture } from './textures';
+import {
+  createBarkMaterial,
+  createCarvedStoneMaterial,
+  createCeramicPanMaterial,
+  createDigitMaterial,
+  createFoliageMaterial,
+  createGameTableMaterial,
+  createGoldMaterial,
+  createPaintedBeamMaterial,
+  createStylizedTexture,
+  createTableTrimMaterial,
+  createWeightBodyMaterial,
+} from './pbrMaterials';
 
 /* -------------------------------------------------------------------------- */
 /*  Pure-Math 3D Noise & fBM (zero external dependencies)                     */
@@ -73,6 +85,7 @@ export interface ProceduralTreeOptions {
   foliageColor?: string;
   scale?: number;
   seed?: number;
+  maxAniso?: number;
 }
 
 /**
@@ -139,6 +152,7 @@ function buildTaperedBranchGeometry(
 function buildFluffyCanopyGeometry(radius: number, seed: number): THREE.BufferGeometry {
   const geo = new THREE.IcosahedronGeometry(radius, 3);
   const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uvArr = new Float32Array(pos.count * 2);
   const v = new THREE.Vector3();
 
   for (let i = 0; i < pos.count; i++) {
@@ -155,18 +169,24 @@ function buildFluffyCanopyGeometry(radius: number, seed: number): THREE.BufferGe
     // Gently flatten underside for a grounded storybook cloud silhouette
     const ySquash = ny < 0 ? 0.8 : 0.96;
     pos.setXYZ(i, nx * radius * puff, ny * radius * puff * ySquash, nz * radius * puff);
+
+    // Clean vertical UVs: v=1 at sunlit crown top, v=0 at cool shaded underside
+    uvArr[i * 2] = Math.atan2(nz, nx) / (Math.PI * 2) + 0.5;
+    uvArr[i * 2 + 1] = THREE.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1);
   }
 
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
 }
 
 export function createProceduralTree({
-  trunkColor = '#A57756',
-  foliageColor = '#5ED69D',
+  trunkColor = '#9E683F',
+  foliageColor = '#58D66C',
   scale = 1,
   seed = 1,
+  maxAniso = 4,
 }: ProceduralTreeOptions = {}): THREE.Group {
   const group = new THREE.Group();
   group.scale.setScalar(scale);
@@ -181,11 +201,7 @@ export function createProceduralTree({
     new THREE.Vector3(leanX * 0.35, 0.88, -leanZ * 0.25),
   ]);
 
-  const trunkMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(trunkColor),
-    roughness: 0.86,
-    metalness: 0.02,
-  });
+  const trunkMat = createBarkMaterial(trunkColor, maxAniso);
 
   const trunkMesh = new THREE.Mesh(
     buildTaperedBranchGeometry(trunkCurve, 20, 14, 0.115, 0.42, 0.72, seed),
@@ -225,14 +241,12 @@ export function createProceduralTree({
   ];
 
   for (const c of clusters) {
-    const mat = new THREE.MeshStandardMaterial({
-      color: tintColor(foliageColor, c.tint),
-      roughness: 0.72,
-      metalness: 0.01,
-    });
+    const clusterHex = `#${tintColor(foliageColor, c.tint).getHexString()}`;
+    const mat = createFoliageMaterial(clusterHex, maxAniso);
     const puff = new THREE.Mesh(buildFluffyCanopyGeometry(c.r, c.s), mat);
     puff.position.copy(c.pos);
-    puff.rotation.set(c.s * 0.4, c.s * 1.1, c.s * 0.25);
+    // Keep vertical yaw rotation only so the sunlit top-to-bottom leaf gradient always faces UP!
+    puff.rotation.set(0, c.s * 1.1, 0);
     puff.castShadow = true;
     puff.receiveShadow = true;
     group.add(puff);
@@ -242,7 +256,7 @@ export function createProceduralTree({
   const moundGeo = new THREE.CylinderGeometry(0.18, 0.26, 0.06, 16);
   const mound = new THREE.Mesh(
     moundGeo,
-    new THREE.MeshStandardMaterial({ color: tintColor(trunkColor, -0.08), roughness: 0.94 }),
+    createCarvedStoneMaterial(`#${tintColor(trunkColor, -0.08).getHexString()}`, maxAniso),
   );
   mound.position.y = 0.025;
   mound.receiveShadow = true;
@@ -353,11 +367,7 @@ export function createProceduralTable({
   applyMicroDisplacement(topGeo, width, depth, 0.022, seed, 0);
   normalizePlanarTopUVs(topGeo, width, depth);
 
-  const topMat = new THREE.MeshStandardMaterial({
-    map: makeGroundMeadowTexture(topColor, maxAniso),
-    roughness: 0.82,
-    metalness: 0.02,
-  });
+  const topMat = createGameTableMaterial(topColor, maxAniso);
   const topMesh = new THREE.Mesh(topGeo, topMat);
   topMesh.receiveShadow = true;
   topMesh.castShadow = true;
@@ -379,15 +389,12 @@ export function createProceduralTable({
   trimGeo.translate(0, -0.46 - trimGeo.boundingBox!.max.y, 0);
   applyMicroDisplacement(trimGeo, width, depth, 0.032, seed + 4.1);
 
-  const trimMesh = new THREE.Mesh(
-    trimGeo,
-    new THREE.MeshStandardMaterial({ color: new THREE.Color(trimColor), roughness: 0.88 }),
-  );
+  const trimMesh = new THREE.Mesh(trimGeo, createTableTrimMaterial(trimColor, maxAniso));
   trimMesh.receiveShadow = true;
   trimMesh.castShadow = true;
   group.add(trimMesh);
 
-  // Lower sculpted plinth / tapered wood-toy pedestal foot via LatheGeometry
+  // Lower sculpted plinth / tapered carved stone pedestal foot via LatheGeometry
   const rScale = Math.min(width, depth) * 0.43;
   const pedProfile = [
     new THREE.Vector2(0.01, -1.65),
@@ -402,10 +409,7 @@ export function createProceduralTable({
   pedGeo.scale(width / Math.min(width, depth) * 0.72, 1, depth / Math.min(width, depth) * 0.72);
   pedGeo.computeVertexNormals();
 
-  const pedMesh = new THREE.Mesh(
-    pedGeo,
-    new THREE.MeshStandardMaterial({ color: new THREE.Color(baseColor), roughness: 0.92 }),
-  );
+  const pedMesh = new THREE.Mesh(pedGeo, createCarvedStoneMaterial(baseColor, maxAniso));
   group.add(pedMesh);
 
   return group;
@@ -499,11 +503,7 @@ export function createExtrudedDigitGroup(
 ): THREE.Group {
   const group = new THREE.Group();
   const clean = text.trim() || '?';
-  const mat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(colorHex),
-    roughness: 0.26,
-    metalness: 0.06,
-  });
+  const mat = createDigitMaterial(colorHex);
 
   const charSpacing = 0.68;
   const strokeThickness = 0.145;
@@ -567,6 +567,7 @@ export interface ProceduralWeightHandle {
   size: number;
   baseY: number;
   setDigit: (text: string, digitColor?: string) => void;
+  setColor: (hex: string) => void;
 }
 
 function buildWeightGeometry(shape: ProceduralWeightOptions['shape'], size: number): THREE.BufferGeometry {
@@ -701,11 +702,7 @@ export function createProceduralWeight({
   const size = 0.48 + Math.min(0.28, weight * 0.026);
   const bodyGeo = buildWeightGeometry(shape, size);
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: makeClayNoiseTexture(color, maxAniso),
-    roughness: 0.34,
-    metalness: 0.04,
-  });
+  const bodyMat = createWeightBodyMaterial(color, maxAniso);
 
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
@@ -740,6 +737,19 @@ export function createProceduralWeight({
     digitMount.add(digitGroup);
   };
 
+  const setColor = (hex: string) => {
+    const tex = createStylizedTexture({
+      baseColor: hex,
+      grainAmount: 0.55,
+      type: 'toy_wood',
+      maxAniso,
+    });
+    bodyMat.map = tex.map;
+    bodyMat.roughnessMap = tex.roughnessMap;
+    bodyMat.bumpMap = tex.bumpMap;
+    bodyMat.needsUpdate = true;
+  };
+
   setDigit(hidden ? '?' : label, '#FFFFFF');
 
   const baseYOffset =
@@ -751,7 +761,7 @@ export function createProceduralWeight({
           ? size * 0.49
           : size * 0.5;
 
-  return { group, bodyMat, size, baseY: baseYOffset, setDigit };
+  return { group, bodyMat, size, baseY: baseYOffset, setDigit, setColor };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -775,7 +785,7 @@ export interface ProceduralScaleHandle {
  * - Rounded rolled lip rising upward so weights nest snugly inside
  * - Mechanical hinge socket + curved yoke cradle underneath
  */
-export function createProceduralPan(outerRadius = 0.96, accentColor = '#F4B92E'): {
+export function createProceduralPan(outerRadius = 0.96, accentColor = '#F5C033', maxAniso = 4): {
   group: THREE.Group;
   floorY: number;
 } {
@@ -799,31 +809,24 @@ export function createProceduralPan(outerRadius = 0.96, accentColor = '#F4B92E')
 
   const dishGeo = new THREE.LatheGeometry(panProfile, 36);
   dishGeo.computeVertexNormals();
-  const dishMat = new THREE.MeshStandardMaterial({
-    color: 0xfffdf8,
-    roughness: 0.34,
-    metalness: 0.06,
-  });
+  // Polished Ceramic / Enamel finish (roughness 0.2, clearcoat 0.8, clearcoatRoughness 0.15)
+  const dishMat = createCeramicPanMaterial('#FFFDF8', maxAniso);
   const dish = new THREE.Mesh(dishGeo, dishMat);
   dish.castShadow = true;
   dish.receiveShadow = true;
   group.add(dish);
 
-  // Subtle decorative pastel rim band hugging the raised lip
+  // Decorative stylized brushed gold / enamel rim band hugging the raised lip
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(outerRadius * 0.955, 0.026, 10, 42),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color(accentColor), metalness: 0.62, roughness: 0.28 }),
+    createGoldMaterial(accentColor, maxAniso),
   );
   rimRing.rotation.x = Math.PI / 2;
   rimRing.position.y = 0.268;
   group.add(rimRing);
 
-  // Under-pan mechanical brass collar, twin support arms, and pivot hinge
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xe6af32,
-    metalness: 0.78,
-    roughness: 0.26,
-  });
+  // Under-pan mechanical brushed gold collar, twin support arms, and pivot hinge
+  const brassMat = createGoldMaterial('#F2B92E', maxAniso);
   const collarProfile = [
     new THREE.Vector2(0.01, -0.09),
     new THREE.Vector2(0.11, -0.09),
@@ -868,12 +871,12 @@ export function createProceduralPan(outerRadius = 0.96, accentColor = '#F4B92E')
  * - Curved protractor arc + procedural radial tick marks
  * - Concave pans with raised rim + under-pan hinge brackets
  */
-export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
+export function createProceduralScale(beamWidth = 4.25, maxAniso = 4): ProceduralScaleHandle {
   const group = new THREE.Group();
   const pivotY = 1.78;
   const halfBeam = beamWidth * 0.5;
 
-  // 1. Stepped weighted base (LatheGeometry)
+  // 1. Stepped weighted base (Stylized Carved Stone LatheGeometry)
   const baseProfile = [
     new THREE.Vector2(0.01, 0),
     new THREE.Vector2(1.42, 0),
@@ -888,11 +891,7 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
   ];
   const baseGeo = new THREE.LatheGeometry(baseProfile, 40);
   baseGeo.computeVertexNormals();
-  const baseMat = new THREE.MeshStandardMaterial({
-    color: 0x627386,
-    roughness: 0.44,
-    metalness: 0.28,
-  });
+  const baseMat = createCarvedStoneMaterial('#738295', maxAniso);
   const baseMesh = new THREE.Mesh(baseGeo, baseMat);
   baseMesh.castShadow = true;
   baseMesh.receiveShadow = true;
@@ -903,17 +902,17 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
     color: 0xffd166,
     emissive: 0xffd166,
     emissiveIntensity: 0.15,
-    roughness: 0.28,
-    metalness: 0.5,
+    roughness: 0.26,
+    metalness: 0.65,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.45,
   });
   const balanceRing = new THREE.Mesh(new THREE.TorusGeometry(1.24, 0.055, 14, 48), ringMat);
   balanceRing.rotation.x = Math.PI / 2;
   balanceRing.position.y = 0.145;
   group.add(balanceRing);
 
-  // 2. Turned decorative brass central pillar (LatheGeometry with rings & collars)
+  // 2. Turned decorative Stylized Brushed Gold central pillar (LatheGeometry with rings & collars)
   const pillarProfile = [
     new THREE.Vector2(0.01, 0.34),
     new THREE.Vector2(0.37, 0.34),
@@ -932,11 +931,7 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
   ];
   const pillarGeo = new THREE.LatheGeometry(pillarProfile, 32);
   pillarGeo.computeVertexNormals();
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xf4be3c,
-    metalness: 0.78,
-    roughness: 0.23,
-  });
+  const brassMat = createGoldMaterial('#F5C033', maxAniso);
   const pillarMesh = new THREE.Mesh(pillarGeo, brassMat);
   pillarMesh.castShadow = true;
   pillarMesh.receiveShadow = true;
@@ -974,7 +969,7 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
   arcGroup.position.set(0, pivotY, -0.04);
   const arcPlate = new THREE.Mesh(
     arcGeo,
-    new THREE.MeshStandardMaterial({ color: 0xfff8ec, roughness: 0.45, metalness: 0.08 }),
+    createCeramicPanMaterial('#FFF6E6', maxAniso),
   );
   arcPlate.castShadow = true;
   arcGroup.add(arcPlate);
@@ -989,13 +984,13 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
 
   // Procedural radial tick marks across the protractor arc
   const centerTickMat = new THREE.MeshStandardMaterial({
-    color: 0xf4b92e,
-    emissive: 0xf4b92e,
-    emissiveIntensity: 0.25,
-    roughness: 0.25,
-    metalness: 0.4,
+    color: 0xf5c033,
+    emissive: 0xf5c033,
+    emissiveIntensity: 0.28,
+    roughness: 0.24,
+    metalness: 0.65,
   });
-  const sideTickMat = new THREE.MeshStandardMaterial({ color: 0x6c7a89, roughness: 0.5 });
+  const sideTickMat = new THREE.MeshStandardMaterial({ color: 0x5c6a7a, roughness: 0.45, metalness: 0.2 });
 
   const tickCount = 10;
   for (let i = -tickCount / 2; i <= tickCount / 2; i++) {
@@ -1040,11 +1035,7 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
   beamGeo.translate(0, 0, -0.1);
   beamGeo.computeVertexNormals();
 
-  const beamMat = new THREE.MeshStandardMaterial({
-    color: 0x58cfa0,
-    roughness: 0.34,
-    metalness: 0.16,
-  });
+  const beamMat = createPaintedBeamMaterial('#46D1A2', maxAniso);
   const beamMesh = new THREE.Mesh(beamGeo, beamMat);
   beamMesh.castShadow = true;
   beamMesh.receiveShadow = true;
@@ -1075,26 +1066,22 @@ export function createProceduralScale(beamWidth = 4.25): ProceduralScaleHandle {
   needleGeo.translate(0, 0, -0.02);
   needleGeo.computeVertexNormals();
 
-  const pointerMat = new THREE.MeshStandardMaterial({
-    color: 0xf4b92e,
-    emissive: 0xffc72c,
-    emissiveIntensity: 0.2,
-    roughness: 0.26,
-    metalness: 0.55,
-  });
+  const pointerMat = createGoldMaterial('#FFD147', maxAniso);
+  pointerMat.emissive.setHex(0xffb824);
+  pointerMat.emissiveIntensity = 0.16;
   const needle = new THREE.Mesh(needleGeo, pointerMat);
   needle.position.set(0, 0, 0.06);
   needle.castShadow = true;
   beamPivot.add(needle);
 
-  // 5. Concave weighing pans mounted at beam tips (counter-rotated upright in updater!)
-  const leftPan = createProceduralPan(0.95, '#38C693');
+  // 5. Concave ceramic enamel weighing pans mounted at beam tips (counter-rotated upright in updater!)
+  const leftPan = createProceduralPan(0.95, '#38C693', maxAniso);
   const leftPanMount = new THREE.Group();
   leftPanMount.position.set(-halfBeam, 0.16, 0);
   leftPanMount.add(leftPan.group);
   beamPivot.add(leftPanMount);
 
-  const rightPan = createProceduralPan(0.95, '#F27158');
+  const rightPan = createProceduralPan(0.95, '#F27158', maxAniso);
   const rightPanMount = new THREE.Group();
   rightPanMount.position.set(halfBeam, 0.16, 0);
   rightPanMount.add(rightPan.group);

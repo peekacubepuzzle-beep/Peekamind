@@ -41,13 +41,14 @@ function swapLabelTexture(
   if (prev && prev !== mat.map) prev.dispose();
 }
 
-function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#4EC98A', scale = 1) {
+function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#58D66C', scale = 1, maxAniso = 4) {
   const seed = Math.abs(x * 3.17 + z * 5.73) + 1.1;
   const tree = createProceduralTree({
     foliageColor: color,
-    trunkColor: '#A57756',
+    trunkColor: '#9E683F',
     scale,
     seed,
+    maxAniso,
   });
   tree.position.set(x, 0, z);
   parent.add(tree);
@@ -124,10 +125,10 @@ export function buildTitleDiorama(
   }
 
   // Toy trees & miniature arches framing the back
-  addSoftTree(ctx.group, -3.2, -1.6, '#48C78E', 1.15);
-  addSoftTree(ctx.group, -2.5, -2.2, '#71D9A2', 0.85);
-  addSoftTree(ctx.group, 3.1, -1.7, '#48C78E', 1.05);
-  addSoftTree(ctx.group, 2.3, -2.3, '#FFD166', 0.78);
+  addSoftTree(ctx.group, -3.2, -1.6, '#58D66C', 1.15, maxAniso);
+  addSoftTree(ctx.group, -2.5, -2.2, '#7DE26B', 0.85, maxAniso);
+  addSoftTree(ctx.group, 3.1, -1.7, '#58D66C', 1.05, maxAniso);
+  addSoftTree(ctx.group, 2.3, -2.3, '#FFD166', 0.78, maxAniso);
 
   // Cute toy cottage on back-left
   const house = new THREE.Group();
@@ -199,8 +200,8 @@ export function buildPuzzleDiorama(
   ctx.companions.push(comp);
 
   // Shared ambient trees flanking the back horizon
-  addSoftTree(ctx.group, -3.55, -2.05, world.primaryColor, 0.92);
-  addSoftTree(ctx.group, 3.55, -1.95, world.accentColor, 0.88);
+  addSoftTree(ctx.group, -3.55, -2.05, world.primaryColor, 0.92, maxAniso);
+  addSoftTree(ctx.group, 3.55, -1.95, world.accentColor, 0.88, maxAniso);
 
   if (puzzle.mode === 'number_tower' && puzzle.payload.towers) {
     const towers = puzzle.payload.towers;
@@ -324,7 +325,7 @@ export function buildPuzzleDiorama(
     });
   } else if (puzzle.mode === 'balance_master') {
     // Procedural Balance Scale: Lathe base/pillar/concave pans + Extrude beam/needle/protractor ticks!
-    const scale = createProceduralScale(4.2);
+    const scale = createProceduralScale(4.2, maxAniso);
     ctx.group.add(scale.group);
 
     const { beamPivot, leftPanMount, rightPanMount, panFloorY, beamMat, ringMat, pointerMat, centerTickMat } = scale;
@@ -424,15 +425,14 @@ export function buildPuzzleDiorama(
         beamMat.emissiveIntensity = 0;
       }
 
-      // Drop & swap the REAL 3D extruded digit on every hidden weight!
+      // Drop & swap the REAL 3D extruded digit + full PBR maps on every hidden weight!
       for (const h of hiddenItems) {
         h.dropProgress = 0;
         h.handle.setDigit(`${val}`, '#FFFFFF');
         const nextBg = sim.correct ? '#2ED573' : h.baseColor;
-        h.handle.bodyMat.map = makeClayNoiseTexture(nextBg, maxAniso);
-        h.handle.bodyMat.needsUpdate = true;
+        h.handle.setColor(nextBg);
         h.handle.bodyMat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
-        h.handle.bodyMat.emissiveIntensity = sim.correct ? 0.2 : 0.12;
+        h.handle.bodyMat.emissiveIntensity = sim.correct ? 0.18 : 0.12;
       }
     };
 

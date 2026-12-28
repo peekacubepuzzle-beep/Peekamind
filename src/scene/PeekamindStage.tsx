@@ -129,7 +129,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.14;
     const dprCap = graphicsQuality === 'balanced' ? 1.25 : 2;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -140,12 +140,13 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     maxAnisoRef.current = renderer.capabilities.getMaxAnisotropy?.() ?? 4;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xfff6de, 0.024);
+    scene.fog = new THREE.FogExp2(0xfff6de, 0.021);
     sceneRef.current = scene;
 
-    // Studio RoomEnvironment reflection (no external HDR fetches)
+    // Studio RoomEnvironment reflection for lively metallic gold & ceramic enamel highlights
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.9;
     pmrem.dispose();
 
     const initW = container.clientWidth || window.innerWidth;
@@ -172,26 +173,27 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     });
     controlsRef.current = controls;
 
-    // Balanced warm-key + cool-fill 3-point studio lighting
-    const hemi = new THREE.HemisphereLight(0xdff2ff, 0xf6dfc2, 0.92);
+    // Stylized fantasy lighting: warm sunlit key + cool sky/warm ground hemisphere + soft rim
+    const hemi = new THREE.HemisphereLight(0xc8e8ff, 0xf2d19e, 0.96);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4dd, 1.55);
-    key.position.set(6, 11, 7);
+    const key = new THREE.DirectionalLight(0xfff0cc, 1.85);
+    key.position.set(6.5, 11.5, 7.5);
     key.castShadow = !isSoftwareGl;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
     key.shadow.camera.left = -7;
     key.shadow.camera.right = 7;
     key.shadow.camera.top = 7;
     key.shadow.camera.bottom = -7;
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 28;
-    key.shadow.bias = -0.0005;
-    key.shadow.normalBias = 0.02;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.022;
+    key.shadow.radius = 2.6;
     scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xc7d9ff, 0.55);
-    rim.position.set(-7, 5, -6);
+    const rim = new THREE.DirectionalLight(0xb8d8ff, 0.62);
+    rim.position.set(-7, 5.5, -6);
     scene.add(rim);
 
     // Pooled 3D confetti burst (InstancedMesh, zero per-frame allocations)
