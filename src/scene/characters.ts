@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { COMPANIONS } from '../core/catalog';
 import { CompanionId, CosmeticId, ExpressionType } from '../core/types';
 import { makeClayNoiseTexture, makeContactShadowTexture } from './textures';
+import { createMascotFootGeo, createSquishyMascotBodyGeo } from './proceduralAssets';
 
 export interface CompanionRig {
   root: THREE.Group;
@@ -22,8 +23,8 @@ export interface CompanionRig {
   targetPos: THREE.Vector3;
 }
 
-const sharedBodyGeo = new RoundedBoxGeometry(0.92, 0.86, 0.92, 4, 0.18);
-const sharedFootGeo = new RoundedBoxGeometry(0.24, 0.14, 0.3, 3, 0.05);
+const sharedBodyGeo = createSquishyMascotBodyGeo();
+const sharedFootGeo = createMascotFootGeo();
 const sharedEyeWhiteGeo = new THREE.SphereGeometry(0.135, 16, 12);
 const sharedPupilGeo = new THREE.SphereGeometry(0.072, 12, 10);
 const sharedGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
@@ -90,30 +91,30 @@ function buildCosmetic(id: CosmeticId): THREE.Group | null {
   } else if (id === 'round_glasses') {
     const mat = new THREE.MeshStandardMaterial({ color: 0x2c3645, metalness: 0.65, roughness: 0.25 });
     const lRing = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.024, 8, 20), mat);
-    lRing.position.set(-0.2, 0.09, 0.47);
+    lRing.position.set(-0.2, 0.09, 0.505);
     const rRing = lRing.clone();
-    rRing.position.set(0.2, 0.09, 0.47);
+    rRing.position.set(0.2, 0.09, 0.505);
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.025), mat);
-    bridge.position.set(0, 0.1, 0.47);
+    bridge.position.set(0, 0.1, 0.505);
     g.add(lRing, rRing, bridge);
   } else if (id === 'bowtie') {
     const mat = new THREE.MeshStandardMaterial({ color: 0xf27158, roughness: 0.45 });
     const l = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 8), mat);
     l.rotation.z = -Math.PI / 2;
-    l.position.set(-0.11, -0.25, 0.46);
+    l.position.set(-0.11, -0.25, 0.515);
     const r = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 8), mat);
     r.rotation.z = Math.PI / 2;
-    r.position.set(0.11, -0.25, 0.46);
+    r.position.set(0.11, -0.25, 0.515);
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardMaterial({ color: 0xc84d37, roughness: 0.5 }));
-    knot.position.set(0, -0.25, 0.47);
+    knot.position.set(0, -0.25, 0.525);
     g.add(l, r, knot);
   } else if (id === 'scarf') {
     const mat = new THREE.MeshStandardMaterial({ color: 0xe9779b, roughness: 0.78 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.085, 10, 20), mat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.088, 10, 20), mat);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = -0.3;
     const tail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, 0.07, 2, 0.03), mat);
-    tail.position.set(0.24, -0.44, 0.44);
+    tail.position.set(0.24, -0.44, 0.48);
     tail.rotation.z = 0.22;
     g.add(ring, tail);
   } else if (id === 'detective_cap') {
@@ -152,29 +153,29 @@ export function createCompanion(
   shadow.position.y = 0.01;
   root.add(shadow);
 
-  // Feet (grounded at y = 0..0.14)
+  // Capsule feet blended seamlessly into the sculpted lower body
   const footMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(meta.color).multiplyScalar(0.72),
-    roughness: 0.55,
-    metalness: 0.05,
+    color: new THREE.Color(meta.color).multiplyScalar(0.82),
+    roughness: 0.5,
+    metalness: 0.04,
   });
   const leftFoot = new THREE.Mesh(sharedFootGeo, footMat);
-  leftFoot.position.set(-0.22, 0.07, 0.04);
+  leftFoot.position.set(-0.22, 0.078, 0.04);
   leftFoot.castShadow = true;
   const rightFoot = new THREE.Mesh(sharedFootGeo, footMat);
-  rightFoot.position.set(0.22, 0.07, 0.04);
+  rightFoot.position.set(0.22, 0.078, 0.04);
   rightFoot.castShadow = true;
   root.add(leftFoot, rightFoot);
 
   // Main squishy clay body group
   const bodyGroup = new THREE.Group();
-  const baseY = 0.55;
+  const baseY = 0.52;
   bodyGroup.position.y = baseY;
   root.add(bodyGroup);
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: makeClayNoiseTexture(meta.color, maxAniso),
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.04,
   });
   const body = new THREE.Mesh(sharedBodyGeo, bodyMat);
@@ -185,7 +186,7 @@ export function createCompanion(
   // Eyes with glossy sclera, pupils, and catchlight glint
   const makeEye = (xOffset: number) => {
     const eg = new THREE.Group();
-    eg.position.set(xOffset, 0.09, 0.41);
+    eg.position.set(xOffset, 0.09, 0.44);
     const white = new THREE.Mesh(sharedEyeWhiteGeo, whiteMat);
     white.scale.set(1, 1.08, 0.65);
     eg.add(white);
@@ -201,17 +202,17 @@ export function createCompanion(
   const left = makeEye(-0.2);
   const right = makeEye(0.2);
 
-  // Rosy cheeks
+  // Rosy cheeks nested snugly on the puffy sculpted cheeks
   const lCheek = new THREE.Mesh(sharedCheekGeo, cheekMat);
   lCheek.rotation.x = Math.PI / 2;
-  lCheek.position.set(-0.29, -0.07, 0.452);
+  lCheek.position.set(-0.305, -0.075, 0.495);
   const rCheek = lCheek.clone();
-  rCheek.position.x = 0.29;
+  rCheek.position.x = 0.305;
   bodyGroup.add(lCheek, rCheek);
 
   // Expressive mouth (flips for happy vs gentle miss)
   const mouth = new THREE.Mesh(sharedMouthGeo, pupilMat);
-  mouth.position.set(0, -0.06, 0.456);
+  mouth.position.set(0, -0.06, 0.495);
   mouth.rotation.z = Math.PI; // smile arc
   bodyGroup.add(mouth);
 

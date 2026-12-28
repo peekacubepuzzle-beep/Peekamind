@@ -7,9 +7,15 @@ import {
   makeAwningStripeTexture,
   makeClayNoiseTexture,
   makeContactShadowTexture,
-  makeGroundMeadowTexture,
   makeLabelTileTexture,
 } from './textures';
+import {
+  createProceduralScale,
+  createProceduralTable,
+  createProceduralTree,
+  createProceduralWeight,
+  ProceduralWeightHandle,
+} from './proceduralAssets';
 
 export interface SceneBuildContext {
   group: THREE.Group;
@@ -36,60 +42,28 @@ function swapLabelTexture(
 }
 
 function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#4EC98A', scale = 1) {
-  const tree = new THREE.Group();
+  const seed = Math.abs(x * 3.17 + z * 5.73) + 1.1;
+  const tree = createProceduralTree({
+    foliageColor: color,
+    trunkColor: '#A57756',
+    scale,
+    seed,
+  });
   tree.position.set(x, 0, z);
-  tree.scale.setScalar(scale);
-
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.12, 0.55, 8),
-    new THREE.MeshStandardMaterial({ color: 0x9c6e4b, roughness: 0.85 }),
-  );
-  trunk.position.y = 0.275;
-  trunk.castShadow = true;
-  tree.add(trunk);
-
-  const crownMat = new THREE.MeshStandardMaterial({ color, roughness: 0.65 });
-  const c1 = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), crownMat);
-  c1.position.y = 0.78;
-  c1.castShadow = true;
-  const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), crownMat);
-  c2.position.set(0.22, 0.66, 0.12);
-  const c3 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), crownMat);
-  c3.position.set(-0.2, 0.68, -0.08);
-  tree.add(c1, c2, c3);
-
   parent.add(tree);
 }
 
 function addFloatingIslandBase(parent: THREE.Group, topHex: string, width = 8.4, depth = 6.2, maxAniso = 4) {
-  // Soft rounded top lawn slab
-  const slab = new THREE.Mesh(
-    new RoundedBoxGeometry(width, 0.62, depth, 4, 0.24),
-    new THREE.MeshStandardMaterial({
-      map: makeGroundMeadowTexture(topHex, maxAniso),
-      roughness: 0.88,
-      metalness: 0.02,
-    }),
-  );
-  slab.position.y = -0.31;
-  slab.receiveShadow = true;
-  parent.add(slab);
-
-  // Warm clay earth layer below
-  const earth = new THREE.Mesh(
-    new RoundedBoxGeometry(width - 0.55, 0.72, depth - 0.55, 4, 0.28),
-    new THREE.MeshStandardMaterial({ color: 0xd9a87c, roughness: 0.92 }),
-  );
-  earth.position.y = -0.82;
-  parent.add(earth);
-
-  // Lower stone taper
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(Math.min(width, depth) * 0.42, Math.min(width, depth) * 0.2, 0.65, 8),
-    new THREE.MeshStandardMaterial({ color: 0xb99374, roughness: 0.95 }),
-  );
-  base.position.y = -1.35;
-  parent.add(base);
+  const table = createProceduralTable({
+    width,
+    depth,
+    topColor: topHex,
+    trimColor: '#E2B68E',
+    baseColor: '#C49A78',
+    maxAniso,
+    seed: width * 0.4 + depth * 0.3,
+  });
+  parent.add(table);
 
   // Ambient shadow disc right underneath island
   const shadow = new THREE.Mesh(
@@ -349,66 +323,14 @@ export function buildPuzzleDiorama(
       }
     });
   } else if (puzzle.mode === 'balance_master') {
-    // 3D Pivoting Balance Scale with REAL spring torque physics & glowing balance ring!
-    const stand = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.35, 0.25, 20),
-      new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.45, metalness: 0.4 }),
-    );
-    base.position.y = 0.125;
-    base.castShadow = true;
-    const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.24, 1.65, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf4b92e, metalness: 0.75, roughness: 0.24 }),
-    );
-    pillar.position.y = 0.95;
-    pillar.castShadow = true;
+    // Procedural Balance Scale: Lathe base/pillar/concave pans + Extrude beam/needle/protractor ticks!
+    const scale = createProceduralScale(4.2);
+    ctx.group.add(scale.group);
 
-    // Glowing balance status ring around the base (turns mint when level, coral when tipped)
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffd166,
-      emissiveIntensity: 0.12,
-      roughness: 0.28,
-      metalness: 0.5,
-      transparent: true,
-      opacity: 0.35,
-    });
-    const balanceRing = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.075, 12, 32), ringMat);
-    balanceRing.rotation.x = Math.PI / 2;
-    balanceRing.position.y = 0.08;
-
-    stand.add(base, pillar, balanceRing);
-    ctx.group.add(stand);
-
-    const beamPivot = new THREE.Group();
-    beamPivot.position.y = 1.72;
-    ctx.group.add(beamPivot);
-
-    const beamMat = new THREE.MeshStandardMaterial({
-      color: 0x38c693,
-      roughness: 0.35,
-      metalness: 0.2,
-    });
-    const beam = new THREE.Mesh(new RoundedBoxGeometry(5.1, 0.18, 0.26, 3, 0.06), beamMat);
-    beam.castShadow = true;
-    beamPivot.add(beam);
-
-    // Center level pointer arrow mounted on fulcrum
-    const pointerMat = new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffc72c,
-      emissiveIntensity: 0.18,
-      roughness: 0.3,
-    });
-    const levelPointer = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 8), pointerMat);
-    levelPointer.position.set(0, 1.98, 0.16);
-    levelPointer.rotation.z = Math.PI;
-    ctx.group.add(levelPointer);
+    const { beamPivot, leftPanMount, rightPanMount, panFloorY, beamMat, ringMat, pointerMat, centerTickMat } = scale;
 
     const hiddenItems: {
-      mesh: THREE.Mesh;
-      mat: THREE.MeshStandardMaterial;
+      handle: ProceduralWeightHandle;
       baseY: number;
       baseColor: string;
       dropProgress: number;
@@ -417,55 +339,38 @@ export function buildPuzzleDiorama(
     const leftItemsData = puzzle.payload.leftItems ?? [];
     const rightItemsData = puzzle.payload.rightItems ?? [];
 
-    const buildPan = (
-      sideX: number,
+    const populatePan = (
+      panMount: THREE.Group,
       items: NonNullable<PuzzleInstance['payload']['leftItems']>,
     ) => {
-      const panGroup = new THREE.Group();
-      panGroup.position.set(sideX, 0.08, 0);
-      const dish = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 0.72, 0.14, 18),
-        new THREE.MeshStandardMaterial({ color: 0xfffdf8, roughness: 0.42 }),
-      );
-      dish.position.y = 0.08;
-      dish.receiveShadow = true;
-      panGroup.add(dish);
-
       items.forEach((it, idx) => {
-        const ox = (idx - (items.length - 1) / 2) * 0.62;
-        const size = 0.46 + Math.min(0.28, it.weight * 0.025);
-        const geo =
-          it.shape === 'sphere'
-            ? new THREE.SphereGeometry(size * 0.56, 16, 12)
-            : it.shape === 'cylinder'
-              ? new THREE.CylinderGeometry(size * 0.48, size * 0.48, size * 0.9, 14)
-              : it.shape === 'cone'
-                ? new THREE.ConeGeometry(size * 0.54, size, 12)
-                : new RoundedBoxGeometry(size, size, size, 3, 0.08);
-        const mat = new THREE.MeshStandardMaterial({
-          map: makeLabelTileTexture(it.hidden ? '?' : it.label, it.color, '#FFFFFF', pat, maxAniso),
-          roughness: 0.38,
+        const ox = (idx - (items.length - 1) / 2) * 0.66;
+        const w = createProceduralWeight({
+          shape: it.shape,
+          label: it.label,
+          color: it.color,
+          weight: it.weight,
+          hidden: it.hidden,
+          pattern: pat,
+          maxAniso,
         });
-        const m = new THREE.Mesh(geo, mat);
-        const baseY = 0.16 + size * 0.5;
-        m.position.set(ox, baseY, 0);
-        m.castShadow = true;
-        panGroup.add(m);
+        // Rest cleanly inside the concave Lathe pan floor (never floating!)
+        const baseY = panFloorY + w.baseY - 0.015;
+        w.group.position.set(ox, baseY, 0);
+        panMount.add(w.group);
         if (it.hidden) {
           hiddenItems.push({
-            mesh: m,
-            mat,
+            handle: w,
             baseY,
             baseColor: it.color,
             dropProgress: 1,
           });
         }
       });
-      beamPivot.add(panGroup);
     };
 
-    buildPan(-2.05, leftItemsData);
-    buildPan(2.05, rightItemsData);
+    populatePan(leftPanMount, leftItemsData);
+    populatePan(rightPanMount, rightItemsData);
 
     // Compute initial known-only torque so the scale naturally leans toward the heavier known side!
     const knownLeft = leftItemsData.reduce((s, it) => s + (it.hidden ? 0 : it.weight), 0);
@@ -498,8 +403,10 @@ export function buildPuzzleDiorama(
         ringMat.opacity = 0.92;
         pointerMat.color.setHex(0x2ed573);
         pointerMat.emissive.setHex(0x2ed573);
+        centerTickMat.color.setHex(0x2ed573);
+        centerTickMat.emissive.setHex(0x2ed573);
         beamMat.emissive.setHex(0x2ed573);
-        beamMat.emissiveIntensity = 0.2;
+        beamMat.emissiveIntensity = 0.18;
       } else {
         targetRot = THREE.MathUtils.clamp(-diff * 0.085, -0.34, 0.34);
         if (Math.abs(targetRot) < 0.15) targetRot = diff > 0 ? -0.17 : 0.17;
@@ -511,17 +418,21 @@ export function buildPuzzleDiorama(
         ringMat.opacity = 0.72;
         pointerMat.color.setHex(0xff6b4a);
         pointerMat.emissive.setHex(0xff6b4a);
+        centerTickMat.color.setHex(0xff6b4a);
+        centerTickMat.emissive.setHex(0xff6b4a);
         beamMat.emissive.setHex(0x000000);
         beamMat.emissiveIntensity = 0;
       }
 
-      // Drop & label every hidden cube with the player's chosen weight!
+      // Drop & swap the REAL 3D extruded digit on every hidden weight!
       for (const h of hiddenItems) {
         h.dropProgress = 0;
-        const bg = sim.correct ? '#2ED573' : h.baseColor;
-        swapLabelTexture(h.mat, `${val}`, bg, '#FFFFFF', pat, maxAniso);
-        h.mat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
-        h.mat.emissiveIntensity = sim.correct ? 0.22 : 0.14;
+        h.handle.setDigit(`${val}`, '#FFFFFF');
+        const nextBg = sim.correct ? '#2ED573' : h.baseColor;
+        h.handle.bodyMat.map = makeClayNoiseTexture(nextBg, maxAniso);
+        h.handle.bodyMat.needsUpdate = true;
+        h.handle.bodyMat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
+        h.handle.bodyMat.emissiveIntensity = sim.correct ? 0.2 : 0.12;
       }
     };
 
@@ -535,9 +446,13 @@ export function buildPuzzleDiorama(
       beamRot += angularVel * dt;
       beamPivot.rotation.z = beamRot;
 
+      // Counter-rotate hinged pans so both concave dishes always stay perfectly level!
+      leftPanMount.rotation.z = -beamRot;
+      rightPanMount.rotation.z = -beamRot;
+
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
 
-      // Animate hidden cubes dropping onto the pan with squash-and-stretch!
+      // Animate hidden weights dropping snugly into the concave pan with squash-and-stretch!
       for (const h of hiddenItems) {
         if (h.dropProgress < 1) {
           h.dropProgress = Math.min(1, h.dropProgress + dt * 2.4);
@@ -546,22 +461,22 @@ export function buildPuzzleDiorama(
             p < 0.45
               ? (1 - (p / 0.45) ** 2) * 1.55
               : Math.abs(Math.sin(((p - 0.45) / 0.55) * Math.PI)) * 0.18 * (1 - p);
-          h.mesh.position.y = h.baseY + dropOffset;
+          h.handle.group.position.y = h.baseY + dropOffset;
           const squash =
             p >= 0.42 && p <= 0.62 ? 1 - Math.sin(((p - 0.42) / 0.2) * Math.PI) * 0.2 : 1;
-          h.mesh.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+          h.handle.group.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
         } else {
-          h.mesh.position.y = h.baseY;
-          h.mesh.scale.set(1, 1, 1);
+          h.handle.group.position.y = h.baseY;
+          h.handle.group.scale.set(1, 1, 1);
         }
       }
 
       if (simState === 'balanced' || solved) {
         ringMat.emissiveIntensity = 0.45 + Math.sin(elapsed * 6) * 0.2;
-        levelPointer.position.y = 1.98 + Math.sin(elapsed * 5) * 0.03;
+        centerTickMat.emissiveIntensity = 0.65 + Math.sin(elapsed * 6) * 0.25;
       } else if (simState === 'wrong') {
         ringMat.emissiveIntensity = shakeTimer > 0 ? 0.5 : 0.22;
-        levelPointer.position.y = 1.98;
+        centerTickMat.emissiveIntensity = shakeTimer > 0 ? 0.55 : 0.2;
       }
     });
   } else if (puzzle.mode === 'puzzle_train' && puzzle.payload.trainCars) {
