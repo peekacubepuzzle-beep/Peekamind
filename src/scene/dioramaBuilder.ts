@@ -17,6 +17,13 @@ import {
   ProceduralWeightHandle,
 } from './proceduralAssets';
 
+export interface ParticleEventPayload {
+  kind: 'pan_dust' | 'victory' | 'heavy_sparks';
+  pos: THREE.Vector3;
+  mascotPos?: THREE.Vector3;
+  dirSign?: number;
+}
+
 export interface SceneBuildContext {
   group: THREE.Group;
   companions: CompanionRig[];
@@ -24,6 +31,7 @@ export interface SceneBuildContext {
   updaters: ((dt: number, elapsed: number, solved: boolean) => void)[];
   disposables: (THREE.BufferGeometry | THREE.Material)[];
   onSimulate?: (sim: AttemptSimulation) => void;
+  onParticleEvent?: (event: ParticleEventPayload) => void;
 }
 
 /** Replaces a mesh material's map with a fresh labeled texture, disposing any prior swapped texture. */
@@ -41,11 +49,11 @@ function swapLabelTexture(
   if (prev && prev !== mat.map) prev.dispose();
 }
 
-function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#58D66C', scale = 1, maxAniso = 4) {
+function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#36B368', scale = 1, maxAniso = 4) {
   const seed = Math.abs(x * 3.17 + z * 5.73) + 1.1;
   const tree = createProceduralTree({
     foliageColor: color,
-    trunkColor: '#9E683F',
+    trunkColor: '#7D4F2D',
     scale,
     seed,
     maxAniso,
@@ -59,8 +67,8 @@ function addFloatingIslandBase(parent: THREE.Group, topHex: string, width = 8.4,
     width,
     depth,
     topColor: topHex,
-    trimColor: '#E2B68E',
-    baseColor: '#C49A78',
+    trimColor: '#9C6B43',
+    baseColor: '#7C5A40',
     maxAniso,
     seed: width * 0.4 + depth * 0.3,
   });
@@ -91,14 +99,15 @@ export function buildTitleDiorama(
   maxAniso = 4,
 ): SceneBuildContext {
   const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], disposables: [] };
-  addFloatingIslandBase(ctx.group, '#A8DE9E', 8.6, 6.4, maxAniso);
+  addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
 
-  // Cozy central pedestal stone
+  // Cozy central pedestal stone (warm carved sandstone, zero pure white)
   const stone = new THREE.Mesh(
     new THREE.CylinderGeometry(1.75, 2.05, 0.24, 18),
-    new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.75 }),
+    new THREE.MeshStandardMaterial({ color: 0xe3d5bc, roughness: 0.85, envMapIntensity: 0.2 }),
   );
   stone.position.set(0, 0.12, 0);
+  stone.castShadow = true;
   stone.receiveShadow = true;
   ctx.group.add(stone);
 
@@ -124,45 +133,52 @@ export function buildTitleDiorama(
     ctx.companions.push(c);
   }
 
-  // Toy trees & miniature arches framing the back
-  addSoftTree(ctx.group, -3.2, -1.6, '#58D66C', 1.15, maxAniso);
-  addSoftTree(ctx.group, -2.5, -2.2, '#7DE26B', 0.85, maxAniso);
-  addSoftTree(ctx.group, 3.1, -1.7, '#58D66C', 1.05, maxAniso);
-  addSoftTree(ctx.group, 2.3, -2.3, '#FFD166', 0.78, maxAniso);
+  // Toy trees framing the back with rich Dragon City greens & warm coral accent
+  addSoftTree(ctx.group, -3.2, -1.6, '#36B368', 1.15, maxAniso);
+  addSoftTree(ctx.group, -2.5, -2.2, '#4EC978', 0.85, maxAniso);
+  addSoftTree(ctx.group, 3.1, -1.7, '#E87A64', 1.05, maxAniso);
+  addSoftTree(ctx.group, 2.3, -2.3, '#F2B738', 0.78, maxAniso);
 
   // Cute toy cottage on back-left
   const house = new THREE.Group();
   house.position.set(-1.35, 0, -1.6);
   const walls = new THREE.Mesh(
     new RoundedBoxGeometry(1.15, 0.95, 1.0, 3, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0xfff8ec, roughness: 0.68 }),
+    new THREE.MeshStandardMaterial({ color: 0xeae0ce, roughness: 0.85, envMapIntensity: 0.2 }),
   );
   walls.position.y = 0.48;
   walls.castShadow = true;
+  walls.receiveShadow = true;
   const roof = new THREE.Mesh(
     new THREE.ConeGeometry(0.95, 0.75, 4),
-    new THREE.MeshStandardMaterial({ color: 0xf27158, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xeb6f52, roughness: 0.72, envMapIntensity: 0.2 }),
   );
   roof.position.y = 1.25;
   roof.rotation.y = Math.PI / 4;
   roof.castShadow = true;
+  roof.receiveShadow = true;
   const door = new THREE.Mesh(
     new RoundedBoxGeometry(0.32, 0.48, 0.08, 2, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x8e74f2, roughness: 0.5 }),
+    new THREE.MeshStandardMaterial({ color: 0x7c60df, roughness: 0.65, envMapIntensity: 0.2 }),
   );
   door.position.set(0, 0.24, 0.5);
   house.add(walls, roof, door);
   ctx.group.add(house);
 
-  // Floating decorative number blocks on back-right
-  const towerColors = ['#F4B92E', '#3F9DF2', '#38C693'];
+  // Decorative number blocks on back-right
+  const towerColors = ['#F2B738', '#3A9AD9', '#36B368'];
   towerColors.forEach((hex, idx) => {
     const blk = new THREE.Mesh(
       new RoundedBoxGeometry(0.58, 0.58, 0.58, 3, 0.1),
-      new THREE.MeshStandardMaterial({ map: makeLabelTileTexture(String(idx + 1), hex, '#FFFFFF', 'none', maxAniso), roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({
+        map: makeLabelTileTexture(String(idx + 1), hex, '#F5EFE3', 'none', maxAniso),
+        roughness: 0.55,
+        envMapIntensity: 0.2,
+      }),
     );
     blk.position.set(1.5 + idx * 0.62, 0.29 + idx * 0.22, -1.55);
     blk.castShadow = true;
+    blk.receiveShadow = true;
     ctx.group.add(blk);
   });
 
@@ -226,7 +242,7 @@ export function buildPuzzleDiorama(
       const isMissing = missSet.has(idx);
       const x = startX + idx * spacing;
       const height = isMissing ? 0.95 : 0.75 + (val / maxVal) * 2.5;
-      const col = isMissing ? '#F27158' : ['#F4B92E', '#38C693', '#3F9DF2', '#8E74F2', '#F27158'][idx % 5];
+      const col = isMissing ? '#EB6F52' : ['#F2B738', '#36B368', '#3A9AD9', '#7C60DF', '#EB6F52'][idx % 5];
 
       // Stacked rounded cubes visual
       const layers = Math.max(1, Math.min(5, Math.round(height / 0.55)));
@@ -242,11 +258,12 @@ export function buildPuzzleDiorama(
         const geo = new RoundedBoxGeometry(0.84, layerH * 0.95, 0.84, 3, 0.1);
         const mat = new THREE.MeshStandardMaterial({
           map: isTop
-            ? makeLabelTileTexture(isMissing ? '?' : String(val), isMissing ? '#FFE8E2' : col, isMissing ? '#C84D37' : '#FFFFFF', pat, maxAniso)
+            ? makeLabelTileTexture(isMissing ? '?' : String(val), isMissing ? '#E5C5B6' : col, isMissing ? '#A63A24' : '#F5EFE3', pat, maxAniso)
             : makeClayNoiseTexture(col, maxAniso),
-          roughness: isMissing ? 0.55 : 0.35,
+          roughness: isMissing ? 0.68 : 0.54,
+          envMapIntensity: 0.2,
           transparent: isMissing,
-          opacity: isMissing ? 0.88 : 1,
+          opacity: isMissing ? 0.9 : 1,
         });
         if (isTop) topMat = mat;
         bodyMats.push(mat);
@@ -332,9 +349,11 @@ export function buildPuzzleDiorama(
 
     const hiddenItems: {
       handle: ProceduralWeightHandle;
+      panMount: THREE.Group;
       baseY: number;
       baseColor: string;
       dropProgress: number;
+      impactEmitted: boolean;
     }[] = [];
 
     const leftItemsData = puzzle.payload.leftItems ?? [];
@@ -362,9 +381,11 @@ export function buildPuzzleDiorama(
         if (it.hidden) {
           hiddenItems.push({
             handle: w,
+            panMount,
             baseY,
             baseColor: it.color,
             dropProgress: 1,
+            impactEmitted: true,
           });
         }
       });
@@ -384,6 +405,8 @@ export function buildPuzzleDiorama(
     let angularVel = 0;
     let simState: 'idle' | 'wrong' | 'balanced' = 'idle';
     let shakeTimer = 0;
+    const tmpEvtPos = new THREE.Vector3();
+    const tmpMascotPos = new THREE.Vector3();
 
     ctx.onSimulate = (sim) => {
       const guessVal = Number(sim.answer);
@@ -398,29 +421,31 @@ export function buildPuzzleDiorama(
       if (sim.correct || diff === 0) {
         targetRot = 0;
         simState = 'balanced';
-        angularVel += beamRot >= 0 ? -1.1 : 1.1;
-        ringMat.color.setHex(0x2ed573);
-        ringMat.emissive.setHex(0x2ed573);
-        ringMat.opacity = 0.92;
-        pointerMat.color.setHex(0x2ed573);
-        pointerMat.emissive.setHex(0x2ed573);
-        centerTickMat.color.setHex(0x2ed573);
-        centerTickMat.emissive.setHex(0x2ed573);
-        beamMat.emissive.setHex(0x2ed573);
-        beamMat.emissiveIntensity = 0.18;
+        angularVel += beamRot >= 0 ? -2.2 : 2.2;
+        ringMat.color.setHex(0x36b368);
+        ringMat.emissive.setHex(0x36b368);
+        ringMat.opacity = 0.88;
+        pointerMat.color.setHex(0x36b368);
+        pointerMat.emissive.setHex(0x36b368);
+        pointerMat.emissiveIntensity = 0.22;
+        centerTickMat.color.setHex(0x36b368);
+        centerTickMat.emissive.setHex(0x36b368);
+        beamMat.emissive.setHex(0x36b368);
+        beamMat.emissiveIntensity = 0.08;
       } else {
         targetRot = THREE.MathUtils.clamp(-diff * 0.085, -0.34, 0.34);
         if (Math.abs(targetRot) < 0.15) targetRot = diff > 0 ? -0.17 : 0.17;
         simState = 'wrong';
         shakeTimer = 0.9;
-        angularVel += diff > 0 ? -1.4 : 1.4;
-        ringMat.color.setHex(0xff6b4a);
-        ringMat.emissive.setHex(0xff6b4a);
+        angularVel += diff > 0 ? -2.6 : 2.6;
+        ringMat.color.setHex(0xeb6f52);
+        ringMat.emissive.setHex(0xeb6f52);
         ringMat.opacity = 0.72;
-        pointerMat.color.setHex(0xff6b4a);
-        pointerMat.emissive.setHex(0xff6b4a);
-        centerTickMat.color.setHex(0xff6b4a);
-        centerTickMat.emissive.setHex(0xff6b4a);
+        pointerMat.color.setHex(0xeb6f52);
+        pointerMat.emissive.setHex(0xeb6f52);
+        pointerMat.emissiveIntensity = 0.2;
+        centerTickMat.color.setHex(0xeb6f52);
+        centerTickMat.emissive.setHex(0xeb6f52);
         beamMat.emissive.setHex(0x000000);
         beamMat.emissiveIntensity = 0;
       }
@@ -428,18 +453,35 @@ export function buildPuzzleDiorama(
       // Drop & swap the REAL 3D extruded digit + full PBR maps on every hidden weight!
       for (const h of hiddenItems) {
         h.dropProgress = 0;
-        h.handle.setDigit(`${val}`, '#FFFFFF');
-        const nextBg = sim.correct ? '#2ED573' : h.baseColor;
+        h.impactEmitted = false;
+        h.handle.setDigit(`${val}`, '#F5EFE3');
+        const nextBg = sim.correct ? '#36B368' : h.baseColor;
         h.handle.setColor(nextBg);
-        h.handle.bodyMat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
-        h.handle.bodyMat.emissiveIntensity = sim.correct ? 0.18 : 0.12;
+        h.handle.bodyMat.emissive.setHex(sim.correct ? 0x36b368 : 0xeb6f52);
+        h.handle.bodyMat.emissiveIntensity = sim.correct ? 0.12 : 0.08;
+      }
+
+      if (sim.correct || diff === 0) {
+        beamPivot.getWorldPosition(tmpEvtPos);
+        if (ctx.companions[0]) {
+          ctx.companions[0].root.getWorldPosition(tmpMascotPos);
+          tmpMascotPos.y += 0.65;
+          ctx.onParticleEvent?.({ kind: 'victory', pos: tmpEvtPos.clone(), mascotPos: tmpMascotPos.clone() });
+        } else {
+          ctx.onParticleEvent?.({ kind: 'victory', pos: tmpEvtPos.clone() });
+        }
+      } else {
+        const heavyPan = diff > 0 ? rightPanMount : leftPanMount;
+        heavyPan.getWorldPosition(tmpEvtPos);
+        tmpEvtPos.y += 0.22;
+        ctx.onParticleEvent?.({ kind: 'heavy_sparks', pos: tmpEvtPos.clone(), dirSign: diff > 0 ? 1 : -1 });
       }
     };
 
     ctx.updaters.push((dt, elapsed, solved) => {
-      // Damped harmonic spring for real toy-scale physics (overshoot + settle!)
-      const stiffness = simState === 'balanced' ? 42 : 38;
-      const damping = simState === 'balanced' ? 5.2 : 4.8;
+      // Responsive damped harmonic spring so pans & dial sweep crisply with lively Motion Blur
+      const stiffness = simState === 'balanced' ? 68 : 62;
+      const damping = simState === 'balanced' ? 6.2 : 5.6;
       const idleSway = simState === 'idle' && !solved ? Math.sin(elapsed * 1.4) * 0.025 : 0;
       const accel = (targetRot + idleSway - beamRot) * stiffness - angularVel * damping;
       angularVel += accel * dt;
@@ -455,8 +497,14 @@ export function buildPuzzleDiorama(
       // Animate hidden weights dropping snugly into the concave pan with squash-and-stretch!
       for (const h of hiddenItems) {
         if (h.dropProgress < 1) {
-          h.dropProgress = Math.min(1, h.dropProgress + dt * 2.4);
+          h.dropProgress = Math.min(1, h.dropProgress + dt * 3.1);
           const p = h.dropProgress;
+          if (!h.impactEmitted && p >= 0.44) {
+            h.impactEmitted = true;
+            h.panMount.getWorldPosition(tmpEvtPos);
+            tmpEvtPos.y += panFloorY + 0.08;
+            ctx.onParticleEvent?.({ kind: 'pan_dust', pos: tmpEvtPos.clone() });
+          }
           const dropOffset =
             p < 0.45
               ? (1 - (p / 0.45) ** 2) * 1.55
@@ -481,16 +529,19 @@ export function buildPuzzleDiorama(
     });
   } else if (puzzle.mode === 'puzzle_train' && puzzle.payload.trainCars) {
     // Miniature railway track + locomotive + carriages!
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x627382, metalness: 0.72, roughness: 0.3 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x627382, metalness: 0.72, roughness: 0.35, envMapIntensity: 0.75 });
     for (const rz of [-0.34, 0.34]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.08, 0.07), railMat);
       rail.position.set(0, 0.08, rz);
+      rail.castShadow = true;
+      rail.receiveShadow = true;
       ctx.group.add(rail);
     }
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0x8d6748, roughness: 0.85 });
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0x8a5e39, roughness: 0.85, envMapIntensity: 0.2 });
     for (let x = -3.8; x <= 3.8; x += 0.45) {
       const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.92), tieMat);
       tie.position.set(x, 0.025, 0);
+      tie.receiveShadow = true;
       ctx.group.add(tie);
     }
 
@@ -502,20 +553,23 @@ export function buildPuzzleDiorama(
     loco.position.set(-3.1, 0.22, 0);
     const lBody = new THREE.Mesh(
       new RoundedBoxGeometry(0.95, 0.68, 0.68, 3, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xf27158, roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0xeb6f52, roughness: 0.55, envMapIntensity: 0.2 }),
     );
     lBody.position.y = 0.34;
     lBody.castShadow = true;
+    lBody.receiveShadow = true;
     const cab = new THREE.Mesh(
       new RoundedBoxGeometry(0.45, 0.55, 0.66, 2, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x3f9df2, roughness: 0.38 }),
+      new THREE.MeshStandardMaterial({ color: 0x3a9ad9, roughness: 0.52, envMapIntensity: 0.2 }),
     );
     cab.position.set(0.22, 0.82, 0);
+    cab.castShadow = true;
     const chimney = new THREE.Mesh(
       new THREE.CylinderGeometry(0.11, 0.08, 0.38, 12),
-      new THREE.MeshStandardMaterial({ color: 0x3b4856, metalness: 0.6, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b4856, metalness: 0.6, roughness: 0.35, envMapIntensity: 0.6 }),
     );
     chimney.position.set(-0.26, 0.84, 0);
+    chimney.castShadow = true;
     loco.add(lBody, cab, chimney);
     trainGroup.add(loco);
 
@@ -531,13 +585,15 @@ export function buildPuzzleDiorama(
       // Chassis
       const base = new THREE.Mesh(
         new RoundedBoxGeometry(0.84, 0.16, 0.64, 2, 0.04),
-        new THREE.MeshStandardMaterial({ color: 0x3d4854, roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: 0x3d4854, roughness: 0.72, envMapIntensity: 0.2 }),
       );
       base.position.y = 0.14;
+      base.castShadow = true;
+      base.receiveShadow = true;
       cg.add(base);
 
       // Cargo shape
-      const shapeColor = car.isMissing ? '#FFE8E2' : car.color ?? '#38C693';
+      const shapeColor = car.isMissing ? '#E5C5B6' : car.color ?? '#36B368';
       const label = car.isMissing ? '?' : car.value ? String(car.value) : '';
       const geo =
         car.shape === 'sphere'
@@ -549,25 +605,28 @@ export function buildPuzzleDiorama(
               : new RoundedBoxGeometry(0.62, 0.62, 0.56, 3, 0.09);
       const mat = new THREE.MeshStandardMaterial({
         map: label
-          ? makeLabelTileTexture(label, shapeColor, car.isMissing ? '#C84D37' : '#FFFFFF', pat, maxAniso)
+          ? makeLabelTileTexture(label, shapeColor, car.isMissing ? '#A63A24' : '#F5EFE3', pat, maxAniso)
           : makeClayNoiseTexture(shapeColor, maxAniso),
-        roughness: 0.36,
+        roughness: 0.55,
+        envMapIntensity: 0.2,
       });
       const cargo = new THREE.Mesh(geo, mat);
       cargo.position.y = 0.54;
       cargo.castShadow = true;
+      cargo.receiveShadow = true;
       cg.add(cargo);
       if (car.isMissing) {
         missingCargos.push({ mesh: cargo, mat, baseY: 0.54, dropProgress: 1 });
       }
 
       // Wheels
-      const wMat = new THREE.MeshStandardMaterial({ color: 0xf4b92e, roughness: 0.4, metalness: 0.3 });
+      const wMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.3, metalness: 0.75, envMapIntensity: 0.85 });
       for (const wx of [-0.26, 0.26]) {
         for (const wz of [-0.32, 0.32]) {
           const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), wMat);
           w.rotation.x = Math.PI / 2;
           w.position.set(wx, 0.08, wz);
+          w.castShadow = true;
           cg.add(w);
         }
       }
@@ -644,27 +703,31 @@ export function buildPuzzleDiorama(
       house.position.set(x, 0, -1.25);
       const body = new THREE.Mesh(
         new RoundedBoxGeometry(1.12, 0.9, 0.92, 3, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0xfff8ec, roughness: 0.72 }),
+        new THREE.MeshStandardMaterial({ color: 0xeae0ce, roughness: 0.85, envMapIntensity: 0.2 }),
       );
       body.position.y = 0.45;
       body.castShadow = true;
+      body.receiveShadow = true;
       const roof = new THREE.Mesh(
         new THREE.ConeGeometry(0.88, 0.65, 4),
         new THREE.MeshStandardMaterial({
-          color: ['#F27158', '#3F9DF2', '#F4B92E', '#8E74F2'][i % 4],
-          roughness: 0.55,
+          color: ['#EB6F52', '#3A9AD9', '#F2B738', '#7C60DF'][i % 4],
+          roughness: 0.68,
+          envMapIntensity: 0.2,
         }),
       );
       roof.position.y = 1.15;
       roof.rotation.y = Math.PI / 4;
       roof.castShadow = true;
+      roof.receiveShadow = true;
       house.add(body, roof);
       ctx.group.add(house);
 
       // Stepping mat numbered 1..count
       const matMat = new THREE.MeshStandardMaterial({
-        map: makeLabelTileTexture(String(i + 1), '#FFFDF8', '#1F2933', 'none', maxAniso),
-        roughness: 0.55,
+        map: makeLabelTileTexture(String(i + 1), '#EAE0CE', '#231942', 'none', maxAniso),
+        roughness: 0.78,
+        envMapIntensity: 0.2,
       });
       const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.08, 18), matMat);
       mat.position.set(x, 0.04, 0.35);
@@ -700,26 +763,29 @@ export function buildPuzzleDiorama(
     stall.position.set(0, 0, -0.3);
     const counter = new THREE.Mesh(
       new RoundedBoxGeometry(4.6, 0.95, 1.35, 3, 0.09),
-      new THREE.MeshStandardMaterial({ color: 0xd9a16c, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: 0xa47148, roughness: 0.85, envMapIntensity: 0.2 }),
     );
     counter.position.y = 0.475;
     counter.castShadow = true;
+    counter.receiveShadow = true;
     stall.add(counter);
 
     // Posts + striped awning roof
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x8f5d38, roughness: 0.8 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x7c4e2d, roughness: 0.85, envMapIntensity: 0.2 });
     for (const px of [-2.05, 2.05]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postMat);
       p.position.set(px, 1.1, -0.45);
+      p.castShadow = true;
       stall.add(p);
     }
     const awning = new THREE.Mesh(
       new RoundedBoxGeometry(5.0, 0.16, 1.85, 2, 0.05),
-      new THREE.MeshStandardMaterial({ map: makeAwningStripeTexture('#F27158', '#FFF8EC'), roughness: 0.62 }),
+      new THREE.MeshStandardMaterial({ map: makeAwningStripeTexture('#EB6F52', '#EAE0CE'), roughness: 0.78, envMapIntensity: 0.2 }),
     );
     awning.position.set(0, 2.25, -0.15);
     awning.rotation.x = 0.18;
     awning.castShadow = true;
+    awning.receiveShadow = true;
     stall.add(awning);
 
     // Market goods on counter
@@ -728,23 +794,26 @@ export function buildPuzzleDiorama(
       const box = new THREE.Mesh(
         new RoundedBoxGeometry(0.75, 0.65, 0.65, 3, 0.09),
         new THREE.MeshStandardMaterial({
-          map: makeLabelTileTexture(`${it.price}`, it.color, '#FFFFFF', pat, maxAniso),
-          roughness: 0.4,
+          map: makeLabelTileTexture(`${it.price}`, it.color, '#F5EFE3', pat, maxAniso),
+          roughness: 0.56,
+          envMapIntensity: 0.2,
         }),
       );
       box.position.set(gx, 1.28, 0.05);
       box.castShadow = true;
+      box.receiveShadow = true;
       stall.add(box);
     });
 
-    // Shiny coin stacks in front
-    const coinMat = new THREE.MeshStandardMaterial({ color: 0xf4b92e, metalness: 0.88, roughness: 0.18 });
+    // Shiny metallic gold coin stacks in front
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.75, roughness: 0.3, envMapIntensity: 0.85 });
     const stacks: THREE.Mesh[] = [];
     for (let i = 0; i < 4; i++) {
       const h = 0.12 + (i % 3) * 0.1;
       const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, h, 18), coinMat);
       stack.position.set(-1.3 + i * 0.85, h / 2, 1.25);
       stack.castShadow = true;
+      stack.receiveShadow = true;
       stacks.push(stack);
       ctx.group.add(stack);
     }
@@ -756,8 +825,8 @@ export function buildPuzzleDiorama(
     ctx.onSimulate = (sim) => {
       marketAnim = 1.1;
       marketWin = sim.correct;
-      coinMat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
-      coinMat.emissiveIntensity = 0.3;
+      coinMat.emissive.setHex(sim.correct ? 0x36b368 : 0xeb6f52);
+      coinMat.emissiveIntensity = 0.22;
     };
     ctx.updaters.push((dt, elapsed) => {
       if (marketAnim > 0) {
@@ -767,7 +836,7 @@ export function buildPuzzleDiorama(
             ? 1 + Math.abs(Math.sin(elapsed * 9 + idx * 0.5)) * 1.1 * marketAnim
             : 1 + Math.sin(marketAnim * 24) * 0.15;
         });
-        coinMat.emissiveIntensity = marketWin ? 0.28 : 0.3 * marketAnim;
+        coinMat.emissiveIntensity = marketWin ? 0.22 : 0.22 * marketAnim;
       } else {
         stacks.forEach((st) => {
           st.scale.y = THREE.MathUtils.damp(st.scale.y, 1, 8, dt);
@@ -778,44 +847,52 @@ export function buildPuzzleDiorama(
     // Conveyor belt + spinning gears + central machine box!
     const belt = new THREE.Mesh(
       new RoundedBoxGeometry(6.8, 0.24, 1.35, 3, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.65 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.82, envMapIntensity: 0.2 }),
     );
     belt.position.set(0, 0.12, 0);
+    belt.castShadow = true;
     belt.receiveShadow = true;
     ctx.group.add(belt);
 
-    const machineMat = new THREE.MeshStandardMaterial({ color: 0x5b9df2, roughness: 0.38, metalness: 0.2 });
+    const machineMat = new THREE.MeshStandardMaterial({ color: 0x3a9ad9, roughness: 0.52, metalness: 0.15, envMapIntensity: 0.2 });
     const machine = new THREE.Mesh(new RoundedBoxGeometry(2.1, 1.9, 1.65, 4, 0.16), machineMat);
     machine.position.set(0, 1.15, 0);
     machine.castShadow = true;
+    machine.receiveShadow = true;
     ctx.group.add(machine);
 
-    const gearMat = new THREE.MeshStandardMaterial({ color: 0xf4b92e, metalness: 0.82, roughness: 0.22 });
+    const gearMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.75, roughness: 0.3, envMapIntensity: 0.85 });
     const g1 = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.12, 8, 8), gearMat);
     g1.position.set(-0.52, 1.5, 0.85);
+    g1.castShadow = true;
     const g2 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 6), gearMat);
     g2.position.set(0.5, 1.15, 0.85);
+    g2.castShadow = true;
     ctx.group.add(g1, g2);
 
     // Example input cube on left & glowing output cube on right
     const testIn = new THREE.Mesh(
       new RoundedBoxGeometry(0.75, 0.75, 0.75, 3, 0.1),
       new THREE.MeshStandardMaterial({
-        map: makeLabelTileTexture(String(puzzle.payload.factoryTestInput ?? '?'), '#38C693', '#FFFFFF', pat, maxAniso),
-        roughness: 0.35,
+        map: makeLabelTileTexture(String(puzzle.payload.factoryTestInput ?? '?'), '#36B368', '#F5EFE3', pat, maxAniso),
+        roughness: 0.55,
+        envMapIntensity: 0.2,
       }),
     );
     testIn.position.set(-2.2, 0.62, 0);
     testIn.castShadow = true;
+    testIn.receiveShadow = true;
     ctx.group.add(testIn);
 
     const outMat = new THREE.MeshStandardMaterial({
-      map: makeLabelTileTexture('?', '#FFE8E2', '#C84D37', pat, maxAniso),
-      roughness: 0.38,
+      map: makeLabelTileTexture('?', '#E5C5B6', '#A63A24', pat, maxAniso),
+      roughness: 0.56,
+      envMapIntensity: 0.2,
     });
     const outBox = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.75, 0.75, 3, 0.1), outMat);
     outBox.position.set(2.2, 0.62, 0);
     outBox.castShadow = true;
+    outBox.receiveShadow = true;
     ctx.group.add(outBox);
 
     let factoryTimer = 0; // 1.0 -> 0.0 simulation window
@@ -890,44 +967,49 @@ export function buildPuzzleDiorama(
     // Cozy raised flower beds with blooming swaying 3D flowers!
     const bed = new THREE.Mesh(
       new RoundedBoxGeometry(5.6, 0.32, 2.5, 3, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x8b6240, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x8a5e39, roughness: 0.88, envMapIntensity: 0.2 }),
     );
     bed.position.set(0, 0.16, -0.1);
+    bed.castShadow = true;
     bed.receiveShadow = true;
     ctx.group.add(bed);
 
     const soil = new THREE.Mesh(
       new THREE.BoxGeometry(5.2, 0.12, 2.1),
-      new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: 0x52372e, roughness: 0.94, envMapIntensity: 0.2 }),
     );
     soil.position.set(0, 0.34, -0.1);
+    soil.receiveShadow = true;
     ctx.group.add(soil);
 
     const flowerHeads: THREE.Group[] = [];
-    const petalColors = ['#F48FB1', '#F4B92E', '#8E74F2', '#52C78E'];
+    const petalColors = ['#E87A64', '#F2B738', '#7C60DF', '#4EC978'];
     for (let i = 0; i < 4; i++) {
       const fx = -1.8 + i * 1.2;
       const fg = new THREE.Group();
       fg.position.set(fx, 0.38, -0.1);
       const stem = new THREE.Mesh(
         new THREE.CylinderGeometry(0.045, 0.055, 0.85, 8),
-        new THREE.MeshStandardMaterial({ color: 0x3b9e5f, roughness: 0.6 }),
+        new THREE.MeshStandardMaterial({ color: 0x36b368, roughness: 0.75, envMapIntensity: 0.2 }),
       );
       stem.position.y = 0.42;
+      stem.castShadow = true;
       fg.add(stem);
 
       const head = new THREE.Group();
       head.position.y = 0.9;
       const center = new THREE.Mesh(
         new THREE.SphereGeometry(0.18, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.45 }),
+        new THREE.MeshStandardMaterial({ color: 0xf2b738, roughness: 0.6, envMapIntensity: 0.2 }),
       );
+      center.castShadow = true;
       head.add(center);
-      const pMat = new THREE.MeshStandardMaterial({ color: petalColors[i], roughness: 0.42 });
+      const pMat = new THREE.MeshStandardMaterial({ color: petalColors[i], roughness: 0.62, envMapIntensity: 0.2 });
       for (let p = 0; p < 6; p++) {
         const ang = (p / 6) * Math.PI * 2;
         const pet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), pMat);
         pet.position.set(Math.cos(ang) * 0.24, Math.sin(ang) * 0.24, 0);
+        pet.castShadow = true;
         head.add(pet);
       }
       fg.add(head);
@@ -960,9 +1042,10 @@ export function buildPuzzleDiorama(
     // Cozy mystery courtyard with glowing clue pedestals + magnifying glass prop!
     const table = new THREE.Mesh(
       new THREE.CylinderGeometry(1.15, 1.25, 0.22, 20),
-      new THREE.MeshStandardMaterial({ color: 0xfff8ec, roughness: 0.65 }),
+      new THREE.MeshStandardMaterial({ color: 0xe3d5bc, roughness: 0.85, envMapIntensity: 0.2 }),
     );
     table.position.set(0, 0.11, 0.7);
+    table.castShadow = true;
     table.receiveShadow = true;
     ctx.group.add(table);
 
@@ -971,13 +1054,14 @@ export function buildPuzzleDiorama(
       ped.position.set(ev.x, 0, ev.z);
       const col = new THREE.Mesh(
         new THREE.CylinderGeometry(0.45, 0.52, 0.55, 14),
-        new THREE.MeshStandardMaterial({ color: 0xe6e0f5, roughness: 0.6 }),
+        new THREE.MeshStandardMaterial({ color: 0x6e7a8a, roughness: 0.85, envMapIntensity: 0.2 }),
       );
       col.position.y = 0.275;
       col.castShadow = true;
+      col.receiveShadow = true;
       const orb = new THREE.Mesh(
         new THREE.SphereGeometry(0.28, 16, 12),
-        new THREE.MeshStandardMaterial({ color: ev.color, roughness: 0.25, metalness: 0.15 }),
+        new THREE.MeshStandardMaterial({ color: ev.color, roughness: 0.45, metalness: 0.1, envMapIntensity: 0.2 }),
       );
       orb.position.y = 0.85;
       orb.castShadow = true;
@@ -990,14 +1074,16 @@ export function buildPuzzleDiorama(
     lensGroup.position.set(0, 0.7, 0.7);
     const rim = new THREE.Mesh(
       new THREE.TorusGeometry(0.48, 0.06, 10, 24),
-      new THREE.MeshStandardMaterial({ color: 0xf4b92e, metalness: 0.85, roughness: 0.2 }),
+      new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.75, roughness: 0.3, envMapIntensity: 0.85 }),
     );
+    rim.castShadow = true;
     const handle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.055, 0.065, 0.58, 10),
-      new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x6b4628, roughness: 0.85, envMapIntensity: 0.2 }),
     );
     handle.position.set(0.55, -0.5, 0);
     handle.rotation.z = Math.PI / 4;
+    handle.castShadow = true;
     lensGroup.add(rim, handle);
     ctx.group.add(lensGroup);
 
@@ -1034,7 +1120,7 @@ export function buildPuzzleDiorama(
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const len = Math.hypot(dx, dz);
-      const segMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.78 });
+      const segMat = new THREE.MeshStandardMaterial({ color: 0x525c6b, roughness: 0.85, envMapIntensity: 0.2 });
       const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.38), segMat);
       seg.position.set((a.x + b.x) / 2, 0.045, (a.z + b.z) / 2);
       seg.rotation.y = -Math.atan2(dz, dx);
@@ -1049,16 +1135,18 @@ export function buildPuzzleDiorama(
         new THREE.MeshStandardMaterial({
           map: makeLabelTileTexture(
             n.id,
-            n.kind === 'start' ? '#38C693' : n.id === 'E' ? '#F27158' : '#3F9DF2',
-            '#FFFFFF',
+            n.kind === 'start' ? '#36B368' : n.id === 'E' ? '#EB6F52' : '#3A9AD9',
+            '#F5EFE3',
             'none',
             maxAniso,
           ),
-          roughness: 0.45,
+          roughness: 0.62,
+          envMapIntensity: 0.2,
         }),
       );
       pad.position.set(n.x, 0.11, n.z);
       pad.castShadow = true;
+      pad.receiveShadow = true;
       ctx.group.add(pad);
     }
 
@@ -1066,15 +1154,16 @@ export function buildPuzzleDiorama(
     const van = new THREE.Group();
     const vBody = new THREE.Mesh(
       new RoundedBoxGeometry(0.68, 0.42, 0.4, 3, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xf4b92e, roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: 0xf2b738, roughness: 0.52, envMapIntensity: 0.2 }),
     );
     vBody.position.y = 0.28;
     vBody.castShadow = true;
     const vCab = new THREE.Mesh(
       new RoundedBoxGeometry(0.28, 0.26, 0.36, 2, 0.05),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0xeae0ce, roughness: 0.48, envMapIntensity: 0.2 }),
     );
     vCab.position.set(0.24, 0.42, 0);
+    vCab.castShadow = true;
     van.add(vBody, vCab);
     ctx.group.add(van);
 
@@ -1149,9 +1238,10 @@ export function buildPuzzleDiorama(
     // Rotating futuristic geometric plinth with composite polycube sculpture!
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(2.1, 2.35, 0.28, 24),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.12 }),
+      new THREE.MeshStandardMaterial({ color: 0x6e7a8a, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.2 }),
     );
     plinth.position.y = 0.14;
+    plinth.castShadow = true;
     plinth.receiveShadow = true;
     ctx.group.add(plinth);
 
@@ -1165,8 +1255,9 @@ export function buildPuzzleDiorama(
         new RoundedBoxGeometry(unit * 0.96, unit * 0.96, unit * 0.96, 3, 0.09),
         new THREE.MeshStandardMaterial({
           map: makeClayNoiseTexture(b.color, maxAniso),
-          roughness: 0.32,
-          metalness: 0.06,
+          roughness: 0.54,
+          metalness: 0.02,
+          envMapIntensity: 0.2,
         }),
       );
       m.position.set(b.x * unit, b.y * unit, b.z * unit);

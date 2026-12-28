@@ -28,12 +28,12 @@ export function generateBalanceMaster(
     answer = sum - knownRight;
     balanceMode = 'equalize';
     leftItems = [
-      { label: `${a}`, weight: a, color: '#38C693', shape: 'cube' },
-      { label: `${b}`, weight: b, color: '#F4B92E', shape: 'sphere' },
+      { label: `${a}`, weight: a, color: '#36B368', shape: 'cube' },
+      { label: `${b}`, weight: b, color: '#F2B738', shape: 'sphere' },
     ];
     rightItems = [
-      { label: `${knownRight}`, weight: knownRight, color: '#3F9DF2', shape: 'cylinder' },
-      { label: '?', weight: answer, color: '#F27158', hidden: true, shape: 'cube' },
+      { label: `${knownRight}`, weight: knownRight, color: '#3A9AD9', shape: 'cylinder' },
+      { label: '?', weight: answer, color: '#EB6F52', hidden: true, shape: 'cube' },
     ];
     prompt = isId
       ? `Berapa berat cube coral (?) agar timbangan seimbang?`
@@ -49,11 +49,11 @@ export function generateBalanceMaster(
     answer = x;
     balanceMode = 'find_weight';
     leftItems = [
-      { label: '?', weight: x, color: '#8E74F2', hidden: true, shape: 'cube' },
-      { label: '?', weight: x, color: '#8E74F2', hidden: true, shape: 'cube' },
-      { label: `${c}`, weight: c, color: '#F4B92E', shape: 'sphere' },
+      { label: '?', weight: x, color: '#7C60DF', hidden: true, shape: 'cube' },
+      { label: '?', weight: x, color: '#7C60DF', hidden: true, shape: 'cube' },
+      { label: `${c}`, weight: c, color: '#F2B738', shape: 'sphere' },
     ];
-    rightItems = [{ label: `${total}`, weight: total, color: '#38C693', shape: 'cylinder' }];
+    rightItems = [{ label: `${total}`, weight: total, color: '#36B368', shape: 'cylinder' }];
     knownEquations = [`2 × ? + ${c} = ${total}`];
     prompt = isId
       ? `Dua cube lavender identik + ${c} menyeimbangkan ${total}. Berapa berat satu cube?`
@@ -69,11 +69,11 @@ export function generateBalanceMaster(
     answer = st;
     balanceMode = 'find_weight';
     leftItems = [
-      { label: '?', weight: st, color: '#F27158', hidden: true, shape: 'cone' },
+      { label: '?', weight: st, color: '#EB6F52', hidden: true, shape: 'cone' },
     ];
     rightItems = [
-      { label: `${sq}`, weight: sq, color: '#3F9DF2', shape: 'cube' },
-      { label: `${st - sq}`, weight: st - sq, color: '#F4B92E', shape: 'sphere' },
+      { label: `${sq}`, weight: sq, color: '#3A9AD9', shape: 'cube' },
+      { label: `${st - sq}`, weight: st - sq, color: '#F2B738', shape: 'sphere' },
     ];
     knownEquations = [
       `● = ${tri}`,
@@ -96,7 +96,7 @@ export function generateBalanceMaster(
     id: String(v),
     label: `${v} kg`,
     value: v,
-    color: '#38C693',
+    color: '#36B368',
     shape: 'cube' as const,
   }));
 

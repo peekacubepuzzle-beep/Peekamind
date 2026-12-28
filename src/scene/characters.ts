@@ -29,12 +29,14 @@ const sharedFootGeo = createMascotFootGeo();
 const sharedEyeWhiteGeo = new THREE.SphereGeometry(0.135, 16, 12);
 const sharedPupilGeo = new THREE.SphereGeometry(0.072, 12, 10);
 const sharedGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
-const sharedCheekGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.02, 12);
-const sharedMouthGeo = new THREE.TorusGeometry(0.07, 0.018, 8, 16, Math.PI);
+const sharedCheekGeo = new THREE.SphereGeometry(0.072, 14, 10);
+sharedCheekGeo.scale(1.22, 0.72, 0.42);
+const sharedMouthGeo = new THREE.TorusGeometry(0.072, 0.023, 10, 18, Math.PI);
 
-const whiteMat = createMascotEyeMaterial('#FFFFFF');
-const pupilMat = createMascotEyeMaterial('#1B2430');
-const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9aa2, roughness: 0.65, metalness: 0.0 });
+const whiteMat = createMascotEyeMaterial('#F2EFE6', false);
+const pupilMat = createMascotEyeMaterial('#181E28', true);
+const mouthMat = new THREE.MeshStandardMaterial({ color: 0x1e192e, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.1 });
+const cheekMat = new THREE.MeshStandardMaterial({ color: 0xf27d8c, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.15 });
 const shadowMat = new THREE.MeshBasicMaterial({
   map: makeContactShadowTexture(),
   transparent: true,
@@ -49,15 +51,17 @@ function buildCosmetic(id: CosmeticId): THREE.Group | null {
   if (id === 'sprout') {
     const stem = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.032, 0.24, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2f9e5f, roughness: 0.55 }),
+      new THREE.MeshStandardMaterial({ color: 0x2d8a4e, roughness: 0.68, envMapIntensity: 0.2 }),
     );
     stem.position.y = 0.1;
+    stem.castShadow = true;
     g.add(stem);
     const leafGeo = new THREE.SphereGeometry(0.11, 10, 8);
     leafGeo.scale(1.4, 0.4, 0.7);
-    const l1 = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0x52d681, roughness: 0.45 }));
+    const l1 = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0x4ec978, roughness: 0.62, envMapIntensity: 0.2 }));
     l1.position.set(-0.11, 0.22, 0);
     l1.rotation.z = 0.35;
+    l1.castShadow = true;
     const l2 = l1.clone();
     l2.position.set(0.11, 0.24, 0);
     l2.rotation.z = -0.35;
@@ -66,67 +70,71 @@ function buildCosmetic(id: CosmeticId): THREE.Group | null {
   } else if (id === 'party_hat') {
     const cone = new THREE.Mesh(
       new THREE.ConeGeometry(0.24, 0.48, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf4b92e, roughness: 0.38 }),
+      new THREE.MeshStandardMaterial({ color: 0xf2b738, roughness: 0.5, envMapIntensity: 0.2 }),
     );
     cone.position.y = 0.24;
+    cone.castShadow = true;
     const pom = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 10, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf27158, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0xeb6f52, roughness: 0.72, envMapIntensity: 0.2 }),
     );
     pom.position.y = 0.5;
+    pom.castShadow = true;
     g.add(cone, pom);
     g.position.set(0, 0.42, 0);
     g.rotation.z = -0.14;
   } else if (id === 'gold_crown') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf4b92e, metalness: 0.85, roughness: 0.2 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.75, roughness: 0.3, envMapIntensity: 0.85 });
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.16, 12), mat);
     band.position.y = 0.08;
+    band.castShadow = true;
     g.add(band);
     for (let i = 0; i < 5; i++) {
       const ang = (i / 5) * Math.PI * 2;
       const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 6), mat);
       tip.position.set(Math.cos(ang) * 0.23, 0.22, Math.sin(ang) * 0.23);
+      tip.castShadow = true;
       g.add(tip);
     }
     g.position.set(0, 0.42, 0);
   } else if (id === 'round_glasses') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x2c3645, metalness: 0.65, roughness: 0.25 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2c3645, metalness: 0.65, roughness: 0.3, envMapIntensity: 0.6 });
     const lRing = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.024, 8, 20), mat);
-    lRing.position.set(-0.2, 0.09, 0.505);
+    lRing.position.set(-0.2, 0.085, 0.565);
     const rRing = lRing.clone();
-    rRing.position.set(0.2, 0.09, 0.505);
+    rRing.position.set(0.2, 0.085, 0.565);
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.025), mat);
-    bridge.position.set(0, 0.1, 0.505);
+    bridge.position.set(0, 0.095, 0.565);
     g.add(lRing, rRing, bridge);
   } else if (id === 'bowtie') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf27158, roughness: 0.45 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xeb6f52, roughness: 0.55, envMapIntensity: 0.2 });
     const l = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 8), mat);
     l.rotation.z = -Math.PI / 2;
-    l.position.set(-0.11, -0.25, 0.515);
+    l.position.set(-0.11, -0.25, 0.55);
     const r = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 8), mat);
     r.rotation.z = Math.PI / 2;
-    r.position.set(0.11, -0.25, 0.515);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardMaterial({ color: 0xc84d37, roughness: 0.5 }));
-    knot.position.set(0, -0.25, 0.525);
+    r.position.set(0.11, -0.25, 0.55);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardMaterial({ color: 0xc84d37, roughness: 0.55, envMapIntensity: 0.2 }));
+    knot.position.set(0, -0.25, 0.565);
     g.add(l, r, knot);
   } else if (id === 'scarf') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xe9779b, roughness: 0.78 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf27d8c, roughness: 0.78, envMapIntensity: 0.2 });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.088, 10, 20), mat);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = -0.3;
     const tail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, 0.07, 2, 0.03), mat);
-    tail.position.set(0.24, -0.44, 0.48);
+    tail.position.set(0.24, -0.44, 0.53);
     tail.rotation.z = 0.22;
     g.add(ring, tail);
   } else if (id === 'detective_cap') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x5c47a3, roughness: 0.65 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x5c47a3, roughness: 0.72, envMapIntensity: 0.2 });
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.06, 18), mat);
     brim.position.y = 0.02;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat);
     dome.position.y = 0.04;
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(0.33, 0.33, 0.05, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf4b92e, roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0xf2b738, roughness: 0.5, envMapIntensity: 0.2 }),
     );
     band.position.y = 0.08;
     g.add(brim, dome, band);
@@ -154,15 +162,17 @@ export function createCompanion(
   shadow.position.y = 0.01;
   root.add(shadow);
 
-  // Capsule feet blended seamlessly into the sculpted lower body (matching Satin Vinyl toy finish)
-  const footHex = `#${new THREE.Color(meta.color).multiplyScalar(0.84).getHexString()}`;
+  // Capsule feet blended seamlessly into the sculpted lower body
+  const footHex = `#${new THREE.Color(meta.color).multiplyScalar(0.8).getHexString()}`;
   const footMat = createMascotBodyMaterial(footHex, maxAniso);
   const leftFoot = new THREE.Mesh(sharedFootGeo, footMat);
-  leftFoot.position.set(-0.22, 0.078, 0.04);
+  leftFoot.position.set(-0.22, 0.078, 0.06);
   leftFoot.castShadow = true;
+  leftFoot.receiveShadow = true;
   const rightFoot = new THREE.Mesh(sharedFootGeo, footMat);
-  rightFoot.position.set(0.22, 0.078, 0.04);
+  rightFoot.position.set(0.22, 0.078, 0.06);
   rightFoot.castShadow = true;
+  rightFoot.receiveShadow = true;
   root.add(leftFoot, rightFoot);
 
   // Main squishy clay body group
@@ -177,36 +187,38 @@ export function createCompanion(
   body.receiveShadow = true;
   bodyGroup.add(body);
 
-  // Eyes with glossy sclera, pupils, and catchlight glint
+  // Eyes placed cleanly in front of the sculpted face plane (never sinking or fading)
   const makeEye = (xOffset: number) => {
     const eg = new THREE.Group();
-    eg.position.set(xOffset, 0.09, 0.44);
+    eg.position.set(xOffset, 0.085, 0.508);
     const white = new THREE.Mesh(sharedEyeWhiteGeo, whiteMat);
-    white.scale.set(1, 1.08, 0.65);
+    white.scale.set(1.0, 1.08, 0.58);
     eg.add(white);
     const pupil = new THREE.Mesh(sharedPupilGeo, pupilMat);
-    pupil.position.set(0, 0, 0.068);
+    pupil.scale.set(1.08, 1.12, 0.72);
+    pupil.position.set(0, 0, 0.056);
     const glint = new THREE.Mesh(sharedGlintGeo, whiteMat);
-    glint.position.set(0.025, 0.028, 0.058);
+    glint.position.set(0.025, 0.026, 0.058);
     pupil.add(glint);
     eg.add(pupil);
     bodyGroup.add(eg);
     return { eg, pupil };
   };
-  const left = makeEye(-0.2);
-  const right = makeEye(0.2);
+  const left = makeEye(-0.195);
+  const right = makeEye(0.195);
 
-  // Rosy cheeks nested snugly on the puffy sculpted cheeks
+  // Domed rosy pink cheeks (#F27D8C) positioned cleanly in front of the puffed cheeks
   const lCheek = new THREE.Mesh(sharedCheekGeo, cheekMat);
-  lCheek.rotation.x = Math.PI / 2;
-  lCheek.position.set(-0.305, -0.075, 0.495);
-  const rCheek = lCheek.clone();
-  rCheek.position.x = 0.305;
+  lCheek.position.set(-0.295, -0.078, 0.528);
+  lCheek.rotation.y = -0.24;
+  const rCheek = new THREE.Mesh(sharedCheekGeo, cheekMat);
+  rCheek.position.set(0.295, -0.078, 0.528);
+  rCheek.rotation.y = 0.24;
   bodyGroup.add(lCheek, rCheek);
 
-  // Expressive mouth (flips for happy vs gentle miss)
-  const mouth = new THREE.Mesh(sharedMouthGeo, pupilMat);
-  mouth.position.set(0, -0.06, 0.495);
+  // Expressive dark smile clearly in front of the center face surface
+  const mouth = new THREE.Mesh(sharedMouthGeo, mouthMat);
+  mouth.position.set(0, -0.055, 0.538);
   mouth.rotation.z = Math.PI; // smile arc
   bodyGroup.add(mouth);
 
