@@ -124,12 +124,33 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [route, paused, solved]);
 
-  // Keyboard shortcuts: Enter/Space to start on Title, Esc to pause during play
+  const exitToRoute = useCallback(
+    (target: ScreenRoute) => {
+      clearSimTimers();
+      setSimulating(false);
+      setAttemptSim(null);
+      setPaused(false);
+      setHintsOpen(false);
+      setResultModal(null);
+      audioManager.playClick();
+      setRoute(target);
+    },
+    [clearSimTimers],
+  );
+
+  // Keyboard shortcuts: Enter/Space to start on Title, Esc to close modals or pause during play
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (hintsOpen) setHintsOpen(false);
-        else if (route === 'playing' && !resultModal) setPaused((p) => !p);
+        if (hintsOpen) {
+          audioManager.playClick();
+          setHintsOpen(false);
+        } else if (resultModal && route === 'playing') {
+          exitToRoute('hub');
+        } else if (route === 'playing') {
+          audioManager.playClick();
+          setPaused((p) => !p);
+        }
       } else if ((e.key === 'Enter' || e.key === ' ') && route === 'title') {
         e.preventDefault();
         audioManager.unlock();
@@ -139,7 +160,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route, hintsOpen, resultModal, save.onboardingDone]);
+  }, [route, hintsOpen, resultModal, save.onboardingDone, exitToRoute]);
 
   const loadPuzzleInstance = useCallback(
     (puzzle: PuzzleInstance, style: PlayStyle, dailyFlag = false) => {
@@ -411,7 +432,7 @@ export default function App() {
   // Auto-check Logic Village whenever all slots are filled
   const handlePlaceVillagerAtSlot = useCallback(
     (slotIndex: number) => {
-      if (!activePuzzle || !selectedVillager || solved) return;
+      if (!activePuzzle || !selectedVillager || solved || simulating) return;
       audioManager.playPlaceCube();
       setVillageOrder((prev) => {
         const next = [...prev];
@@ -420,12 +441,13 @@ export default function App() {
         if (existingIdx !== -1) next[existingIdx] = '';
         next[slotIndex] = selectedVillager;
         if (next.every(Boolean)) {
-          window.setTimeout(() => handleSubmitAnswer(next.join(',')), 120);
+          const tId = window.setTimeout(() => handleSubmitAnswer(next.join(',')), 120);
+          simTimersRef.current.push(tId);
         }
         return next;
       });
     },
-    [activePuzzle, handleSubmitAnswer, selectedVillager, solved],
+    [activePuzzle, handleSubmitAnswer, selectedVillager, simulating, solved],
   );
 
   const handleUpdateSettings = (patch: Partial<GameSettings>) => {
@@ -512,8 +534,9 @@ export default function App() {
       return;
     }
     if (!activePuzzle) return;
-    const nextNum = activePuzzle.levelNumber < 30 ? activePuzzle.levelNumber + 1 : activePuzzle.levelNumber + 1;
-    handleStartLevel(activePuzzle.mode, nextNum, playStyle, false);
+    const nextStyle: PlayStyle = playStyle === 'daily' ? 'adventure' : playStyle;
+    const nextNum = activePuzzle.levelNumber + 1;
+    handleStartLevel(activePuzzle.mode, nextNum, nextStyle, false);
   };
 
   return (
@@ -573,7 +596,7 @@ export default function App() {
             <div className="relative -mt-12 flex justify-center select-none">
               <div className="relative flex w-full max-w-[300px] items-center justify-center">
                 <img
-                  src="./assets/ui/ribbon_mint_modal.png"
+                  src="./assets/ui/ribbon_mint_modal.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -586,7 +609,7 @@ export default function App() {
             </div>
             <div className="popup-well p-4 space-y-2">
               <img
-                src="./assets/ui/piko_jump.png"
+                src="./assets/ui/piko_jump.png?v=3"
                 alt="Piko"
                 draggable={false}
                 className="mx-auto h-20 w-20 object-contain drop-shadow-[0_4px_6px_rgba(35,25,66,0.28)]"
@@ -601,6 +624,7 @@ export default function App() {
             <div className="flex items-center justify-center gap-3 pt-1">
               <button
                 onClick={() => {
+                  audioManager.playClick();
                   const next = { ...save, onboardingDone: true };
                   setSave(next);
                   persistSave(next);
@@ -641,6 +665,7 @@ export default function App() {
           selectedWorld={selectedWorld}
           onNavigate={(r) => {
             audioManager.playClick();
+            if (r === 'onboarding') setOnboardStep(0);
             setRoute(r);
           }}
           onSelectWorld={(m) => setSelectedWorld(m)}
@@ -658,8 +683,18 @@ export default function App() {
             });
           }}
           onResetSave={() => {
+            clearSimTimers();
             const fresh = clearLocalSave();
             setSave(fresh);
+            setActivePuzzle(null);
+            setMixedQueue([]);
+            setPaused(false);
+            setHintsOpen(false);
+            setResultModal(null);
+            setSimulating(false);
+            setAttemptSim(null);
+            setOnboardStep(0);
+            audioManager.playClick();
             setRoute('title');
           }}
         />
@@ -680,12 +715,7 @@ export default function App() {
           coinSum={coinSum}
           coinHistory={coinHistory}
           isFavorite={save.favorites.includes(activePuzzle.id)}
-          onBack={() => {
-            clearSimTimers();
-            setSimulating(false);
-            audioManager.playClick();
-            setRoute('levels');
-          }}
+          onBack={() => exitToRoute('levels')}
           onPause={() => {
             audioManager.playClick();
             setPaused(true);
@@ -705,6 +735,7 @@ export default function App() {
           }}
           onPlaceVillagerAtSlot={handlePlaceVillagerAtSlot}
           onResetVillage={() => {
+            clearSimTimers();
             audioManager.playClick();
             setVillageOrder(Array(activePuzzle.payload.villagers?.length ?? 0).fill(''));
           }}
@@ -731,13 +762,13 @@ export default function App() {
       )}
 
       {/* 4-TIER FREE HINT DRAWER */}
-      {hintsOpen && activePuzzle && (
+      {hintsOpen && activePuzzle && route === 'playing' && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/65 p-3 sm:p-4">
           <div className="relative w-full max-w-[min(448px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5 space-y-3.5">
             <div className="relative -mt-12 flex items-center justify-center select-none">
-              <div className="relative flex w-full max-w-[300px] items-center justify-center">
+              <div className="relative flex w-full max-w-[300px] items-center justify-center pointer-events-none">
                 <img
-                  src="./assets/ui/ribbon_gold_modal.png"
+                  src="./assets/ui/ribbon_gold_modal.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -748,12 +779,16 @@ export default function App() {
                 </span>
               </div>
               <button
-                onClick={() => setHintsOpen(false)}
+                type="button"
+                onClick={() => {
+                  audioManager.playClick();
+                  setHintsOpen(false);
+                }}
                 aria-label="Close"
-                className="absolute right-0 sm:-right-2 -top-1 transition-transform hover:scale-105 active:scale-95"
+                className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
               >
                 <img
-                  src="./assets/ui/btn_close_red.png"
+                  src="./assets/ui/btn_close_red.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -803,7 +838,7 @@ export default function App() {
             <div className="relative -mt-12 mb-1 flex justify-center select-none">
               <div className="relative flex w-full max-w-[260px] items-center justify-center">
                 <img
-                  src="./assets/ui/ribbon_gold_modal.png"
+                  src="./assets/ui/ribbon_gold_modal.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -821,16 +856,19 @@ export default function App() {
               <span className="game-text-outline text-lg">{t(locale, 'action.resume')}</span>
             </button>
             <button
-              onClick={() => activePuzzle && loadPuzzleInstance(activePuzzle, playStyle, isDailyRun)}
+              type="button"
+              onClick={() => {
+                if (!activePuzzle) return;
+                audioManager.playTransition();
+                loadPuzzleInstance(activePuzzle, playStyle, isDailyRun);
+              }}
               className="btn-bevel-gold w-full min-h-[50px] font-bold"
             >
               <span className="game-text-outline text-base">{t(locale, 'action.replay')}</span>
             </button>
             <button
-              onClick={() => {
-                setPaused(false);
-                setRoute('hub');
-              }}
+              type="button"
+              onClick={() => exitToRoute('hub')}
               className="game-btn game-btn-cream w-full min-h-[48px] rounded-2xl font-extrabold"
             >
               {t(locale, 'action.home')}
@@ -840,12 +878,12 @@ export default function App() {
       )}
 
       {/* VICTORY! RESULT MODAL MATCHING APPROVED MOCKUP */}
-      {resultModal && activePuzzle && (
+      {resultModal && activePuzzle && route === 'playing' && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/72 p-3 sm:p-4">
           <div className="relative w-full max-w-[min(390px,calc(100vw-24px))]">
             {/* Playful jumping Piko cube peeking at bottom-right (desktop/tablet) */}
             <img
-              src="./assets/ui/piko_jump.png"
+              src="./assets/ui/piko_jump.png?v=3"
               alt="Piko celebrating"
               draggable={false}
               className="animate-piko-bob pointer-events-none hidden sm:block absolute -right-24 -bottom-6 z-30 h-36 w-36 select-none object-contain drop-shadow-[0_8px_14px_rgba(12,7,30,0.6)]"
@@ -855,7 +893,7 @@ export default function App() {
               {/* 3 Arched Gleaming Golden Stars ABOVE the ribbon (unclipped!) */}
               <div className="relative -mt-14 sm:-mt-16 shrink-0 flex items-end justify-center gap-1 select-none pointer-events-none">
                 <img
-                  src="./assets/ui/star_gold.png"
+                  src="./assets/ui/star_gold.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -864,7 +902,7 @@ export default function App() {
                   }`}
                 />
                 <img
-                  src="./assets/ui/star_gold.png"
+                  src="./assets/ui/star_gold.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -873,7 +911,7 @@ export default function App() {
                   }`}
                 />
                 <img
-                  src="./assets/ui/star_gold.png"
+                  src="./assets/ui/star_gold.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -885,9 +923,9 @@ export default function App() {
 
               {/* Arched Golden Ribbon Banner + Red Circular Close X (unclipped!) */}
               <div className="relative -mt-2 shrink-0 flex items-center justify-center select-none">
-                <div className="relative flex w-full max-w-[330px] items-center justify-center">
+                <div className="relative flex w-full max-w-[330px] items-center justify-center pointer-events-none">
                   <img
-                    src="./assets/ui/ribbon_gold_modal.png"
+                    src="./assets/ui/ribbon_gold_modal.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -898,12 +936,13 @@ export default function App() {
                   </h2>
                 </div>
                 <button
-                  onClick={() => setRoute('hub')}
+                  type="button"
+                  onClick={() => exitToRoute('hub')}
                   aria-label="Close"
-                  className="absolute right-0 sm:-right-2 -top-1 transition-transform hover:scale-105 active:scale-95"
+                  className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
                 >
                   <img
-                    src="./assets/ui/btn_close_red.png"
+                    src="./assets/ui/btn_close_red.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -913,11 +952,11 @@ export default function App() {
               </div>
 
               {/* Scrollable middle section so small phones still fit cleanly */}
-              <div className="peek-scroll flex-1 overflow-y-auto px-0.5 pt-1">
+              <div className="peek-scroll flex-1 overflow-y-auto px-1.5 pt-1.5 pb-4">
                 {/* Hero Golden Trophy with Confetti */}
                 <div className="relative flex items-center justify-center">
                   <img
-                    src="./assets/ui/victory_trophy.png"
+                    src="./assets/ui/victory_trophy.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -929,7 +968,7 @@ export default function App() {
               <div className="popup-well mt-1 flex items-center justify-around px-3 py-2.5">
                 <div className="flex flex-col items-center gap-0.5">
                   <img
-                    src="./assets/ui/icon_coins.png"
+                    src="./assets/ui/icon_coins.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -941,7 +980,7 @@ export default function App() {
                 </div>
                 <div className="flex flex-col items-center gap-0.5">
                   <img
-                    src="./assets/ui/star_gold.png"
+                    src="./assets/ui/star_gold.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -953,7 +992,7 @@ export default function App() {
                 </div>
                 <div className="flex flex-col items-center gap-0.5">
                   <img
-                    src="./assets/ui/icon_trophy_small.png"
+                    src="./assets/ui/icon_trophy_small.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -969,7 +1008,7 @@ export default function App() {
               <div className="mt-2.5 flex justify-center">
                 <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#D4BA8B] bg-[#EFE0C2] px-3.5 py-1.5 shadow-inner">
                   <img
-                    src="./assets/ui/icon_medal.png"
+                    src="./assets/ui/icon_medal.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
@@ -1037,7 +1076,7 @@ export default function App() {
               </div>
 
               {/* Bottom Action Buttons (pinned below scroll area): wide glossy green NEXT + square gold Retry button */}
-              <div className="mt-3.5 shrink-0 flex items-center gap-2.5">
+              <div className="mt-3 shrink-0 flex items-center gap-2.5 px-1 pb-2">
                 <button
                   onClick={handleNextLevel}
                   className="btn-bevel-green flex min-h-[54px] flex-1 items-center justify-center px-6 py-2"
@@ -1047,12 +1086,17 @@ export default function App() {
                   </span>
                 </button>
                 <button
-                  onClick={() => activePuzzle && loadPuzzleInstance(activePuzzle, playStyle, isDailyRun)}
+                  type="button"
+                  onClick={() => {
+                    if (!activePuzzle) return;
+                    audioManager.playTransition();
+                    loadPuzzleInstance(activePuzzle, playStyle, isDailyRun);
+                  }}
                   aria-label={t(locale, 'action.replay')}
-                  className="shrink-0 transition-transform hover:scale-105 active:scale-95"
+                  className="shrink-0 cursor-pointer transition-transform hover:scale-105 active:scale-95"
                 >
                   <img
-                    src="./assets/ui/btn_retry_gold.png"
+                    src="./assets/ui/btn_retry_gold.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}

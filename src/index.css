@@ -173,44 +173,44 @@
 }
 
 .game-btn-green {
-  background: linear-gradient(180deg, #5BF28D 0%, #20C85E 70%, #16A34A 100%);
-  box-shadow: 0 5px 0 #0F6A31, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: linear-gradient(180deg, #5BF28D 0%, #20C85E 68%, #16A34A 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #0F6A31, inset 0 2px 0 rgba(255, 255, 255, 0.35);
   color: #FFFFFF;
 }
 
 .game-btn-gold {
-  background: linear-gradient(180deg, #FFE46B 0%, #FFB017 72%, #EA8A00 100%);
-  box-shadow: 0 5px 0 #9E5600, inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+  background: linear-gradient(180deg, #FFE46B 0%, #FFB017 70%, #EA8A00 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #9E5600, inset 0 2px 0 rgba(255, 255, 255, 0.45);
   color: #FFFFFF;
 }
 
 .game-btn-purple {
-  background: linear-gradient(180deg, #C792FF 0%, #8C4EFF 70%, #6A2CD9 100%);
-  box-shadow: 0 5px 0 #46179C, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: linear-gradient(180deg, #C792FF 0%, #8C4EFF 68%, #6A2CD9 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #46179C, inset 0 2px 0 rgba(255, 255, 255, 0.32);
   color: #FFFFFF;
 }
 
 .game-btn-blue {
-  background: linear-gradient(180deg, #74C7FF 0%, #2E96FF 70%, #1A72E0 100%);
-  box-shadow: 0 5px 0 #104999, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: linear-gradient(180deg, #74C7FF 0%, #2E96FF 68%, #1A72E0 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #104999, inset 0 2px 0 rgba(255, 255, 255, 0.35);
   color: #FFFFFF;
 }
 
 .game-btn-coral {
-  background: linear-gradient(180deg, #FF947A 0%, #FF5E3A 70%, #DF3E1F 100%);
-  box-shadow: 0 5px 0 #8F220E, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: linear-gradient(180deg, #FF947A 0%, #FF5E3A 68%, #DF3E1F 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #8F220E, inset 0 2px 0 rgba(255, 255, 255, 0.32);
   color: #FFFFFF;
 }
 
 .game-btn-cream {
-  background: linear-gradient(180deg, #FFFFFF 0%, #FFF1D0 75%, #F2D8A0 100%);
-  box-shadow: 0 5px 0 #B58C45, inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF1D0 72%, #F2D8A0 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #C49B54, inset 0 2px 0 rgba(255, 255, 255, 0.85);
   color: #231942;
 }
 
 .game-btn-red {
-  background: linear-gradient(180deg, #FF7A7A 0%, #F03535 72%, #C91D1D 100%);
-  box-shadow: 0 4px 0 #7E1111, inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: linear-gradient(180deg, #FF7A7A 0%, #F03535 70%, #C91D1D 100%);
+  box-shadow: 0 4px 0 #1B123A, inset 0 -3px 0 #7E1111, inset 0 2px 0 rgba(255, 255, 255, 0.32);
   color: #FFFFFF;
 }
 

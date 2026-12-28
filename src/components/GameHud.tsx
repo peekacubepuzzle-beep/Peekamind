@@ -188,7 +188,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* UNOBSTRUCTED 3D CENTER — sleek compact clue card only when puzzle needs text */}
-      <div className="my-2 flex flex-1 min-h-0 flex-col items-end justify-start gap-2 pointer-events-none w-full max-w-[960px] mx-auto overflow-hidden">
+      <div className="my-2 flex flex-1 min-h-0 flex-col items-end justify-start gap-2 pointer-events-none w-full max-w-[960px] mx-auto overflow-hidden px-1 pt-0.5 pb-2">
         {puzzle.mode === 'cube_factory' && puzzle.payload.factoryExamples && (
           <div className="pointer-events-auto game-clue-card peek-scroll max-h-[26vh] overflow-y-auto px-3 py-2 text-[11px] sm:text-xs w-[178px] sm:w-[210px]">
             <div className="font-display font-bold text-[#231942] mb-1">
@@ -328,8 +328,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                     return (
                       <button
                         key={v.id}
+                        type="button"
+                        disabled={simulating}
                         onClick={() => onSelectVillager(v.id)}
-                        className={`game-btn flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px] ${
+                        className={`game-btn flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px] disabled:opacity-60 ${
                           active ? 'ring-3 ring-[#FFC72C]' : ''
                         }`}
                         style={{
@@ -343,8 +345,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                     );
                   })}
                   <button
+                    type="button"
+                    disabled={simulating}
                     onClick={onResetVillage}
-                    className="game-btn game-btn-cream ml-auto min-h-[38px] rounded-xl px-2.5 text-[11px] font-extrabold !border-[2.5px]"
+                    className="game-btn game-btn-cream ml-auto min-h-[38px] rounded-xl px-2.5 text-[11px] font-extrabold !border-[2.5px] disabled:opacity-50"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.reset')}
@@ -357,8 +361,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                     return (
                       <button
                         key={slotLabel}
+                        type="button"
+                        disabled={simulating}
                         onClick={() => onPlaceVillagerAtSlot(idx)}
-                        className="game-btn flex min-h-[46px] flex-col items-center justify-center rounded-xl px-2 py-1 text-xs font-bold !border-[2.5px]"
+                        className="game-btn flex min-h-[46px] flex-col items-center justify-center rounded-xl px-2 py-1 text-xs font-bold !border-[2.5px] disabled:opacity-60"
                         style={
                           v
                             ? { backgroundColor: v.color, boxShadow: '0 3px 0 #231942', color: '#FFF' }
@@ -380,8 +386,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {(puzzle.payload.coinDenoms ?? [5, 10, 20, 50]).map((val) => (
                     <button
                       key={val}
+                      type="button"
+                      disabled={simulating}
                       onClick={() => onAddCoin(val)}
-                      className="game-btn game-btn-gold flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px]"
+                      className="game-btn game-btn-gold flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px] disabled:opacity-55"
                       style={{ boxShadow: '0 3px 0 #9E5600' }}
                     >
                       <Coins className="h-3.5 w-3.5" />
@@ -389,16 +397,19 @@ export const GameHud: React.FC<GameHudProps> = ({
                     </button>
                   ))}
                   <button
+                    type="button"
                     onClick={onUndoCoin}
-                    disabled={coinHistory.length === 0}
+                    disabled={simulating || coinHistory.length === 0}
                     className="game-btn game-btn-cream min-h-[42px] rounded-xl px-2.5 text-[11px] font-extrabold disabled:opacity-45 !border-[2.5px]"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.undo')}
                   </button>
                   <button
+                    type="button"
+                    disabled={simulating}
                     onClick={onResetCoins}
-                    className="game-btn game-btn-cream min-h-[42px] rounded-xl px-2.5 text-[11px] font-extrabold !border-[2.5px]"
+                    className="game-btn game-btn-cream min-h-[42px] rounded-xl px-2.5 text-[11px] font-extrabold disabled:opacity-45 !border-[2.5px]"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.reset')}

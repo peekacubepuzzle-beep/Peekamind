@@ -43,10 +43,12 @@ import {
 import {
   GameFlameIcon,
   GameLockShield,
+  GameNavIcon,
   GameOrbIcon,
   GameSparkles,
   GameStarIcon,
   GameWorldBadge,
+  NavIconKind,
   OrbKind,
   WORLD_RIBBON_STYLES,
 } from './GameIcons';
@@ -78,7 +80,7 @@ const RibbonHeader: React.FC<{
     return (
       <div className="relative mx-auto flex w-full max-w-[360px] items-center justify-center py-1 select-none">
         <img
-          src="./assets/ui/ribbon_gold_modal.png"
+          src="./assets/ui/ribbon_gold_modal.png?v=3"
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -101,10 +103,10 @@ const RibbonHeader: React.FC<{
 
   if (tone === 'gold' || tone === 'mint') {
     const ribbonSrc =
-      tone === 'mint' ? './assets/ui/ribbon_mint_modal.png' : './assets/ui/ribbon_gold_modal.png';
+      tone === 'mint' ? './assets/ui/ribbon_mint_modal.png?v=3' : './assets/ui/ribbon_gold_modal.png?v=3';
     return (
       <div className="relative -mt-12 mb-2 flex items-center justify-center select-none">
-        <div className="relative flex w-full max-w-[340px] items-center justify-center">
+        <div className="relative flex w-full max-w-[340px] items-center justify-center pointer-events-none">
           <img
             src={ribbonSrc}
             alt=""
@@ -118,12 +120,13 @@ const RibbonHeader: React.FC<{
         </div>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-0 sm:-right-2 -top-1 transition-transform hover:scale-105 active:scale-95"
+            className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
           >
             <img
-              src="./assets/ui/btn_close_red.png"
+              src="./assets/ui/btn_close_red.png?v=3"
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -137,7 +140,7 @@ const RibbonHeader: React.FC<{
 
   return (
     <div className="relative -mt-9 mb-3 flex items-center justify-center px-10">
-      <div className="game-ribbon-purple flex max-w-full items-center gap-2 sm:gap-3 rounded-2xl px-4 sm:px-6 py-2 shadow-md">
+      <div className="game-ribbon-purple flex max-w-full items-center gap-2 sm:gap-3 rounded-2xl px-4 sm:px-6 py-2 shadow-md pointer-events-none">
         <span className="h-2.5 w-2.5 shrink-0 rotate-45 bg-[#FFF4D6] border-2 border-[#231942]" aria-hidden="true" />
         <h2 className="game-text-outline text-lg sm:text-2xl font-bold tracking-wide whitespace-nowrap truncate">
           {title}
@@ -146,12 +149,13 @@ const RibbonHeader: React.FC<{
       </div>
       {onClose && (
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-0 sm:-right-2 -top-1 transition-transform hover:scale-105 active:scale-95"
+          className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
         >
           <img
-            src="./assets/ui/btn_close_red.png"
+            src="./assets/ui/btn_close_red.png?v=3"
             alt=""
             aria-hidden="true"
             draggable={false}
@@ -173,36 +177,36 @@ const BottomGameNav: React.FC<{
   const tabs: {
     id: ScreenRoute;
     label: string;
-    icon: string;
+    icon: NavIconKind;
     isCenter?: boolean;
     badge?: boolean;
   }[] = [
     {
       id: 'cosmetics',
       label: locale === 'id-ID' ? 'Gaya' : 'Style',
-      icon: './assets/ui/nav_daily.png',
+      icon: 'daily',
     },
     {
       id: 'characters',
       label: locale === 'id-ID' ? 'Karakter' : 'Heroes',
-      icon: './assets/ui/nav_heroes.png',
+      icon: 'heroes',
     },
     {
       id: 'hub',
       label: locale === 'id-ID' ? 'Dunia' : 'Worlds',
-      icon: './assets/ui/nav_worlds.png',
+      icon: 'worlds',
       isCenter: true,
       badge: !dailyDone,
     },
     {
       id: 'achievements',
       label: locale === 'id-ID' ? 'Lencana' : 'Quests',
-      icon: './assets/ui/nav_badges.png',
+      icon: 'badges',
     },
     {
       id: 'stats',
       label: locale === 'id-ID' ? 'Progres' : 'Journey',
-      icon: './assets/ui/nav_social.png',
+      icon: 'social',
     },
   ];
 
@@ -232,15 +236,12 @@ const BottomGameNav: React.FC<{
               }`}
             >
               <div className="relative">
-                <img
-                  src={tab.icon}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className={`select-none object-contain transition-transform ${
+                <GameNavIcon
+                  kind={tab.icon}
+                  className={`select-none transition-transform ${
                     isActive
-                      ? 'h-12 w-12 sm:h-13 sm:w-13 drop-shadow-[0_3px_4px_rgba(16,10,36,0.65)]'
-                      : 'h-9 w-9 sm:h-10 sm:w-10 opacity-95 drop-shadow-[0_2px_2px_rgba(16,10,36,0.5)]'
+                      ? 'h-12 w-12 sm:h-13 sm:w-13 drop-shadow-[0_3px_4px_rgba(16,10,36,0.55)]'
+                      : 'h-9 w-9 sm:h-10 sm:w-10 opacity-95 drop-shadow-[0_2px_3px_rgba(16,10,36,0.4)]'
                   }`}
                 />
                 {tab.badge && (
@@ -310,10 +311,10 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
           className="relative shrink-0 transition-transform hover:scale-105 active:scale-95"
         >
           <img
-            src="./assets/ui/avatar_piko.png"
+            src="./assets/ui/avatar_piko.png?v=3"
             alt={save.playerName}
             draggable={false}
-            className="h-12 w-12 sm:h-15 sm:w-15 -mb-2.5 select-none object-contain drop-shadow-[0_4px_6px_rgba(12,7,30,0.6)]"
+            className="h-12 w-12 sm:h-15 sm:w-15 -mb-2.5 select-none object-contain drop-shadow-[0_4px_10px_rgba(12,7,30,0.34)]"
           />
           <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#1B1338] bg-[#FFE26A] px-1.5 py-[1px] font-display text-[9.5px] font-bold leading-none text-[#2A1E52] tabular-nums shadow">
             Lv{levelInfo.level}
@@ -327,11 +328,11 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             className="world-resource-pill relative flex min-w-0 flex-1 max-w-[126px] items-center justify-center py-1 pl-7 pr-2.5 sm:py-1.5 sm:pl-9 sm:pr-3.5 transition-transform hover:brightness-110 active:scale-95"
           >
             <img
-              src="./assets/ui/star_gold.png"
+              src="./assets/ui/star_gold.png?v=3"
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute -left-2.5 h-8 w-8 sm:-left-3 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_3px_rgba(12,7,30,0.65)]"
+              className="pointer-events-none absolute -left-2.5 h-8 w-8 sm:-left-3 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
             <span className="game-text-outline-sm text-[12.5px] sm:text-base font-bold tabular-nums truncate">
               {totalStars.toLocaleString()}
@@ -343,11 +344,11 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             className="world-resource-pill relative flex min-w-0 flex-1 max-w-[140px] items-center justify-center py-1 pl-6 pr-2.5 sm:py-1.5 sm:pl-8 sm:pr-3.5 transition-transform hover:brightness-110 active:scale-95"
           >
             <img
-              src="./assets/ui/flame_icon.png"
+              src="./assets/ui/flame_icon.png?v=3"
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute -left-2 h-8 w-8 sm:-left-2.5 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_3px_rgba(12,7,30,0.65)]"
+              className="pointer-events-none absolute -left-2 h-8 w-8 sm:-left-2.5 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
             <span className="game-text-outline-sm text-[12.5px] sm:text-base font-bold tabular-nums whitespace-nowrap truncate">
               {save.currentStreak} Streak
@@ -362,11 +363,11 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
           className="shrink-0 transition-transform hover:scale-105 hover:brightness-105 active:scale-95"
         >
           <img
-            src="./assets/ui/settings_btn.png"
+            src="./assets/ui/settings_btn.png?v=3"
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="h-10 w-10 sm:h-12 sm:w-12 select-none object-contain drop-shadow-[0_4px_5px_rgba(12,7,30,0.6)]"
+            className="h-10 w-10 sm:h-12 sm:w-12 select-none object-contain drop-shadow-[0_4px_9px_rgba(12,7,30,0.34)]"
           />
         </button>
       </div>
@@ -455,11 +456,11 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                     ) : (
                       <div className="relative mt-1.5 flex items-center pl-3.5 sm:pl-4">
                         <img
-                          src="./assets/ui/star_gold.png"
+                          src="./assets/ui/star_gold.png?v=3"
                           alt=""
                           aria-hidden="true"
                           draggable={false}
-                          className="pointer-events-none absolute left-0 z-10 h-5 w-5 sm:h-7 sm:w-7 select-none object-contain drop-shadow-[0_2px_2px_rgba(20,12,42,0.5)]"
+                          className="pointer-events-none absolute left-0 z-10 h-5 w-5 sm:h-7 sm:w-7 select-none object-contain drop-shadow-[0_2px_5px_rgba(20,12,42,0.26)]"
                         />
                         <div className="world-progress-track relative flex h-[18px] sm:h-[22px] w-full items-center">
                           <div
@@ -534,10 +535,10 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
   ) => (
     <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
       {TopGameBar}
-      <main className="flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[82px] sm:pt-[96px] pb-[92px] sm:pb-[100px]">
-        <div className="pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal px-3.5 sm:px-5 pt-4 pb-5">
+      <main className="flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[102px] sm:pt-[114px] pb-[92px] sm:pb-[100px]">
+        <div className="pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal px-3 sm:px-4 pt-4 pb-3.5">
           <RibbonHeader title={title} tone={tone} onClose={() => onNavigate('hub')} />
-          <div className="peek-scroll flex-1 overflow-y-auto pr-1">{content}</div>
+          <div className="peek-scroll flex-1 overflow-y-auto pl-1.5 pr-2.5 pt-1.5 pb-5">{content}</div>
         </div>
       </main>
       <BottomGameNav active={route} locale={locale} dailyDone={dailyDone} onNavigate={onNavigate} />
@@ -620,8 +621,8 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
     return (
       <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
         {TopGameBar}
-        <main className="peek-scroll flex flex-1 items-center justify-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[82px] sm:pt-[86px] pb-[94px] sm:pb-[98px]">
-          <div className="relative w-full max-w-[min(380px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5">
+        <main className="peek-scroll flex flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[108px] sm:pt-[116px] pb-[94px] sm:pb-[98px]">
+          <div className="relative my-auto w-full max-w-[min(380px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5">
             {/* Mint-teal arched ribbon + glossy circular red X */}
             <RibbonHeader
               title={locale === 'id-ID' ? 'PUZZLE HARIAN' : 'DAILY PUZZLE'}
@@ -636,14 +637,14 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                 className="pointer-events-none absolute left-3 top-3 w-8 opacity-90"
               />
               <img
-                src="./assets/ui/daily_tower_art.png"
+                src="./assets/ui/daily_tower_art.png?v=3"
                 alt=""
                 aria-hidden="true"
                 draggable={false}
                 className="relative z-10 h-32 sm:h-36 w-auto select-none object-contain drop-shadow-[0_6px_8px_rgba(62,40,14,0.28)]"
               />
               <img
-                src="./assets/ui/daily_calendar.png"
+                src="./assets/ui/daily_calendar.png?v=3"
                 alt=""
                 aria-hidden="true"
                 draggable={false}
@@ -667,7 +668,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             <div className="popup-well mt-2.5 flex items-center justify-around px-3 py-3">
               <div className="flex flex-col items-center gap-0.5">
                 <img
-                  src="./assets/ui/icon_coins.png"
+                  src="./assets/ui/icon_coins.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -677,7 +678,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               </div>
               <div className="flex flex-col items-center gap-0.5">
                 <img
-                  src="./assets/ui/star_gold.png"
+                  src="./assets/ui/star_gold.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -687,7 +688,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               </div>
               <div className="flex flex-col items-center gap-0.5">
                 <img
-                  src="./assets/ui/icon_flame_shield.png"
+                  src="./assets/ui/icon_flame_shield.png?v=3"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
@@ -821,11 +822,11 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   if (route === 'characters') {
     const companionCards: Record<CompanionId, { frame: CardFrameTone; art: string }> = {
-      piko: { frame: 'green', art: './assets/ui/piko_jump.png' },
-      momo: { frame: 'red', art: './assets/ui/card_art_puzzle_train.png' },
-      bibi: { frame: 'gold', art: './assets/ui/card_art_number_tower.png' },
-      nilo: { frame: 'cyan', art: './assets/ui/card_art_cube_factory.png' },
-      lumi: { frame: 'purple', art: './assets/ui/card_art_shape_mystery.png' },
+      piko: { frame: 'green', art: './assets/ui/piko_jump.png?v=3' },
+      momo: { frame: 'red', art: './assets/ui/card_art_puzzle_train.png?v=3' },
+      bibi: { frame: 'gold', art: './assets/ui/card_art_number_tower.png?v=3' },
+      nilo: { frame: 'cyan', art: './assets/ui/card_art_cube_factory.png?v=3' },
+      lumi: { frame: 'purple', art: './assets/ui/card_art_shape_mystery.png?v=3' },
     };
     return renderFramedModal(
       locale === 'id-ID' ? 'KARAKTER' : 'HEROES',
@@ -863,14 +864,14 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   if (route === 'cosmetics') {
     const cosmeticIconSrc: Record<CosmeticId, string> = {
-      none: './assets/ui/orb_star.png',
-      sprout: './assets/ui/orb_sprout.png',
-      bowtie: './assets/ui/orb_flame.png',
-      round_glasses: './assets/ui/orb_glasses.png',
-      party_hat: './assets/ui/orb_gem.png',
-      scarf: './assets/ui/orb_heart.png',
-      detective_cap: './assets/ui/badge_little_detective.png',
-      gold_crown: './assets/ui/orb_crown.png',
+      none: './assets/ui/orb_star.png?v=3',
+      sprout: './assets/ui/orb_sprout.png?v=3',
+      bowtie: './assets/ui/orb_flame.png?v=3',
+      round_glasses: './assets/ui/orb_glasses.png?v=3',
+      party_hat: './assets/ui/orb_gem.png?v=3',
+      scarf: './assets/ui/orb_heart.png?v=3',
+      detective_cap: './assets/ui/badge_little_detective.png?v=3',
+      gold_crown: './assets/ui/orb_crown.png?v=3',
     };
     return renderFramedModal(
       locale === 'id-ID' ? 'KOSMETIK' : 'STYLE',
@@ -889,7 +890,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               } disabled:opacity-70`}
             >
               <img
-                src={cosmeticIconSrc[cos.id] ?? './assets/ui/orb_star.png'}
+                src={cosmeticIconSrc[cos.id] ?? './assets/ui/orb_star.png?v=3'}
                 alt={cos.name}
                 draggable={false}
                 className={`mb-2 h-16 w-16 select-none object-contain drop-shadow-[0_4px_6px_rgba(35,25,66,0.3)] ${
@@ -1044,7 +1045,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       <div className="mx-auto max-w-md space-y-4">
         <div className="flex flex-col items-center">
           <img
-            src="./assets/ui/avatar_piko.png"
+            src="./assets/ui/avatar_piko.png?v=3"
             alt={save.playerName}
             className="h-24 w-24 object-contain drop-shadow-[0_6px_10px_rgba(35,25,66,0.3)]"
           />
@@ -1212,8 +1213,9 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap gap-2.5 pt-2">
+        <div className="flex flex-wrap gap-3 pt-2 pb-1">
           <button
+            type="button"
             onClick={() => onNavigate('privacy')}
             className="game-btn game-btn-blue rounded-xl px-4 py-2.5 text-sm font-bold"
           >
@@ -1222,6 +1224,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             </span>
           </button>
           <button
+            type="button"
             onClick={onResetSave}
             className="game-btn game-btn-red rounded-xl px-4 py-2.5 text-sm font-bold"
           >

@@ -221,7 +221,7 @@ void main() {
 const AMBIENT_FRAGMENT = /* glsl */ `
 precision mediump float;
 
-uniform float uPassMode;
+uniform highp float uPassMode;
 varying vec2 vQuadUv;
 varying vec3 vWorldPos;
 varying vec4 vClipPos;
@@ -334,7 +334,7 @@ void main() {
 const BURST_FRAGMENT = /* glsl */ `
 precision mediump float;
 
-uniform float uPassMode;
+uniform highp float uPassMode;
 varying vec2 vQuadUv;
 varying vec3 vWorldPos;
 varying vec4 vClipPos;

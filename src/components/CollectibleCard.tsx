@@ -5,11 +5,11 @@ import { LocaleCode, PuzzleModeId } from '../core/types';
 export type CardFrameTone = 'gold' | 'green' | 'red' | 'cyan' | 'purple';
 
 const FRAME_SRC: Record<CardFrameTone, string> = {
-  gold: './assets/ui/card_frame_gold.png',
-  green: './assets/ui/card_frame_green.png',
-  red: './assets/ui/card_frame_red.png',
-  cyan: './assets/ui/card_frame_cyan.png',
-  purple: './assets/ui/card_frame_purple.png',
+  gold: './assets/ui/card_frame_gold.png?v=3',
+  green: './assets/ui/card_frame_green.png?v=3',
+  red: './assets/ui/card_frame_red.png?v=3',
+  cyan: './assets/ui/card_frame_cyan.png?v=3',
+  purple: './assets/ui/card_frame_purple.png?v=3',
 };
 
 interface CollectibleCardProps {
@@ -45,7 +45,7 @@ export const CollectibleCard: React.FC<CollectibleCardProps> = ({
       type="button"
       disabled={locked && !onClick}
       onClick={onClick}
-      className={`group relative aspect-[159/223] w-full select-none text-center transition-transform duration-150 focus:outline-none ${
+      className={`group relative aspect-[159/223] w-full select-none text-center transition-transform duration-150 focus:outline-none cursor-pointer disabled:cursor-not-allowed ${
         active ? 'scale-[1.03]' : ''
       } ${className}`}
     >
@@ -124,7 +124,7 @@ export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
     {
       mode: 'number_tower',
       frame: 'gold',
-      art: './assets/ui/card_art_number_tower.png',
+      art: './assets/ui/card_art_number_tower.png?v=3',
       labelEn: 'Tower',
       labelId: 'Menara',
       pose: '-rotate-[11deg] translate-y-4 sm:translate-y-5 -mr-5 sm:-mr-6',
@@ -133,7 +133,7 @@ export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
     {
       mode: 'balance_master',
       frame: 'green',
-      art: './assets/ui/card_art_balance_master.png',
+      art: './assets/ui/card_art_balance_master.png?v=3',
       labelEn: 'Balance',
       labelId: 'Timbang',
       pose: '-rotate-[5.5deg] translate-y-1.5 sm:translate-y-2 -mr-4 sm:-mr-5',
@@ -142,7 +142,7 @@ export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
     {
       mode: 'puzzle_train',
       frame: 'red',
-      art: './assets/ui/card_art_puzzle_train.png',
+      art: './assets/ui/card_art_puzzle_train.png?v=3',
       labelEn: 'Train',
       labelId: 'Kereta',
       pose: 'rotate-0 -translate-y-1 sm:-translate-y-2 scale-[1.06]',
@@ -151,7 +151,7 @@ export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
     {
       mode: 'cube_factory',
       frame: 'cyan',
-      art: './assets/ui/card_art_cube_factory.png',
+      art: './assets/ui/card_art_cube_factory.png?v=3',
       labelEn: 'Factory',
       labelId: 'Pabrik',
       pose: 'rotate-[5.5deg] translate-y-1.5 sm:translate-y-2 -ml-4 sm:-ml-5',
@@ -160,7 +160,7 @@ export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
     {
       mode: 'shape_mystery',
       frame: 'purple',
-      art: './assets/ui/card_art_shape_mystery.png',
+      art: './assets/ui/card_art_shape_mystery.png?v=3',
       labelEn: 'Shapes',
       labelId: 'Bentuk',
       pose: 'rotate-[11deg] translate-y-4 sm:translate-y-5 -ml-5 sm:-ml-6',
