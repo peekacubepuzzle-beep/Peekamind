@@ -5,9 +5,13 @@ import { COMPANIONS } from '../core/catalog';
 import { matchesTutorialFocus, type TutorialFocus } from '../core/sceneTutorial';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { WORLD_BY_ID } from '../core/catalog';
-import { AttemptSimulation, CompanionId, CosmeticId, ExpressionType, LocaleCode, PuzzleInstance } from '../core/types';
-import { AtmosphereSystem, createAtmosphereSystem, createDistantIslands } from './atmosphere';
+import { ARENA_BY_ID, WORLD_BY_ID } from '../core/catalog';
+import { ArenaId, AttemptSimulation, CompanionId, CosmeticId, ExpressionType, LocaleCode, PuzzleInstance } from '../core/types';
+import { AtmosphereSystem, DEFAULT_ATMOSPHERE_CONFIG, createAtmosphereSystem, createDistantIslands } from './atmosphere';
+import { CLOUDSPIRE_ATMOSPHERE } from './arenas/cloudspireCitadel';
+import { AMPHITHEATER_ATMOSPHERE } from './arenas/cascadeAmphitheater';
+import { MEADOW_ATMOSPHERE } from './arenas/meadowRailway';
+import { VILLAGE_ATMOSPHERE } from './arenas/villageSquare';
 import { createVolumetricCloudSystem, VolumetricCloudSystem } from './volumetricClouds';
 import { createGPUParticleSystem, GPUParticleSystem } from './gpuParticles';
 import { createMotionBlurSystem, MotionBlurSystem } from './motionBlur';
@@ -63,6 +67,7 @@ interface PeekamindStageProps {
   solved: boolean;
   selectedCompanion: CompanionId;
   selectedCosmetic: CosmeticId;
+  selectedArena?: ArenaId;
   reducedMotion: boolean;
   colorblindPatterns: boolean;
   graphicsQuality: 'auto' | 'high' | 'balanced';
@@ -88,6 +93,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
   solved,
   selectedCompanion,
   selectedCosmetic,
+  selectedArena = 'classic',
   reducedMotion,
   colorblindPatterns,
   graphicsQuality,
@@ -141,6 +147,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
   const lastSimSeqRef = useRef<number>(0);
   const useCameraEffectsRef = useRef(true);
   const shadowDirtyRef = useRef(true);
+  const lastArenaRef = useRef<ArenaId>('classic');
 
   solvedRef.current = solved;
   reducedMotionRef.current = reducedMotion;
@@ -748,6 +755,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       cloudSystemRef.current = null;
       atmosphere.dispose();
       atmosphereRef.current = null;
+      lastArenaRef.current = 'classic';
       if (distantWorldRef.current) {
         scene.remove(distantWorldRef.current);
         const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
@@ -776,8 +784,8 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     const previous = buildRef.current;
     const nextBuild =
       mode === 'title' || !puzzle
-        ? buildTitleDiorama(selectedCompanion, selectedCosmetic, maxAnisoRef.current)
-        : buildPuzzleDiorama(puzzle, selectedCompanion, selectedCosmetic, colorblindPatterns, maxAnisoRef.current, locale);
+        ? buildTitleDiorama(selectedCompanion, selectedCosmetic, maxAnisoRef.current, selectedArena)
+        : buildPuzzleDiorama(puzzle, selectedCompanion, selectedCosmetic, colorblindPatterns, maxAnisoRef.current, locale, selectedArena);
 
     nextBuild.onParticleEvent = (evt) => {
       const ps = particleSystemRef.current;
@@ -798,6 +806,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       scene.remove(previous.group);
       disposeSceneBuild(previous, nextBuild);
     }
+    nextBuild.isAmbientPaused = () => reducedMotionRef.current || quietRef.current;
     scene.add(nextBuild.group);
     nextBuild.group.updateMatrixWorld(true);
     buildRef.current = nextBuild;
@@ -825,7 +834,24 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     }
     camResettingRef.current = true;
     lastSimSeqRef.current = 0;
-  }, [mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, colorblindPatterns, graphicsQuality, locale]);
+
+    // Match sky lighting & sunset warmth ONLY when the selected 3D arena actually changes
+    // (avoids expensive 6-face PMREM cubemap rebuilds on every level/companion swap).
+    if (atmosphereRef.current && lastArenaRef.current !== selectedArena) {
+      lastArenaRef.current = selectedArena;
+      const preset =
+        selectedArena === 'cloudspire'
+          ? CLOUDSPIRE_ATMOSPHERE
+          : selectedArena === 'amphitheater'
+            ? AMPHITHEATER_ATMOSPHERE
+            : selectedArena === 'meadow'
+              ? MEADOW_ATMOSPHERE
+              : selectedArena === 'village'
+                ? VILLAGE_ATMOSPHERE
+                : DEFAULT_ATMOSPHERE_CONFIG;
+      atmosphereRef.current.setParams(preset);
+    }
+  }, [mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, selectedArena, colorblindPatterns, graphicsQuality, locale]);
 
   // Draft deltas are applied on input changes only, not every frame.
   useEffect(() => {
@@ -904,10 +930,13 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     camResettingRef.current = true;
   }, [cameraResetSignal, mode, puzzle?.mode]);
 
+  const arenaMeta = ARENA_BY_ID[selectedArena] ?? ARENA_BY_ID.classic;
   const bgGradient =
-    mode === 'puzzle' && puzzle
-      ? `linear-gradient(180deg, ${WORLD_BY_ID[puzzle.mode].skyTop} 0%, #8FD0EC 56%, ${WORLD_BY_ID[puzzle.mode].skyBottom} 100%)`
-      : 'linear-gradient(180deg, #68BBE3 0%, #8FD0EC 56%, #B6E2F5 100%)';
+    selectedArena !== 'classic'
+      ? `linear-gradient(180deg, ${arenaMeta.skyTop} 0%, ${arenaMeta.skyMid} 54%, ${arenaMeta.skyBottom} 100%)`
+      : mode === 'puzzle' && puzzle
+        ? `linear-gradient(180deg, ${WORLD_BY_ID[puzzle.mode].skyTop} 0%, #8FD0EC 56%, ${WORLD_BY_ID[puzzle.mode].skyBottom} 100%)`
+        : 'linear-gradient(180deg, #68BBE3 0%, #8FD0EC 56%, #B6E2F5 100%)';
 
   return (
     <div

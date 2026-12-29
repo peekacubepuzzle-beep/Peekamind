@@ -57,6 +57,7 @@ import type { DebugPurchaseState } from '../core/debugPurchase';
 import thirdPartyNotices from '../third-party-notices.txt?raw';
 import { AmbientBackdropFx, pickRandomStageAnim } from './UiFxLayer';
 import { PeekamindLogo } from './PeekamindLogo';
+import { ArenaPicker } from './ArenaPicker';
 
 interface MenuScreensProps {
   route: ScreenRoute;
@@ -568,6 +569,18 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                 <span className="game-text-outline-sm">{t(locale, 'hub.zen')}</span>
               </button>
             </div>
+
+            <section className="mx-auto mt-3 mb-2 w-full max-w-[680px] px-1">
+              <div className="mb-1.5 flex items-center justify-between px-1">
+                <h2 className="world-hub-section-title !m-0">{t(locale, 'arena.section_title')}</h2>
+              </div>
+              <ArenaPicker
+                selectedArena={save.settings.selectedArena ?? 'classic'}
+                locale={locale}
+                compact
+                onSelect={(arenaId) => onUpdateSettings({ selectedArena: arenaId })}
+              />
+            </section>
 
             <h2 className="world-hub-section-title">{t(locale, 'hub.all_worlds')}</h2>
             <div className="world-hub-list">
@@ -1168,6 +1181,15 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               </button>
             ))}
           </div>
+        </SettingsPanel>
+
+        <SettingsPanel title={t(locale, 'arena.section_title')} icon={<GameNavIcon kind="worlds" className="w-full h-full" />}>
+          <p className="mb-2.5 text-xs font-semibold text-[#5A4A82]">{t(locale, 'arena.hint')}</p>
+          <ArenaPicker
+            selectedArena={s.selectedArena ?? 'classic'}
+            locale={locale}
+            onSelect={(arenaId) => onUpdateSettings({ selectedArena: arenaId })}
+          />
         </SettingsPanel>
 
         <SettingsPanel title={t(locale, 'settings.audio')}

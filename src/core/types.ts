@@ -99,6 +99,23 @@ export interface WorldMeta {
   ambientNote: number;
 }
 
+export type ArenaId = 'classic' | 'cloudspire' | 'amphitheater' | 'meadow' | 'village';
+
+export interface ArenaMeta {
+  id: ArenaId;
+  order: number;
+  nameKey: string;
+  descKey: string;
+  previewImage?: string;
+  skyTop: string;
+  skyMid: string;
+  skyBottom: string;
+  primaryColor: string;
+  accentColor: string;
+  isDefault?: boolean;
+  unlockStars: number;
+}
+
 export interface CompanionMeta {
   id: CompanionId;
   name: string;
@@ -320,6 +337,8 @@ export interface GameSettings {
   remindersOptIn: boolean;
   /** Optional for older saves; defaults on. Disables unsolicited dialogue, not progress. */
   companionDialogue?: boolean;
+  /** Optional for older saves; defaults to the classic timber floating table. */
+  selectedArena?: ArenaId;
   graphicsQuality: 'auto' | 'high' | 'balanced';
 }
 

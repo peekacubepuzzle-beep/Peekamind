@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { WORLD_BY_ID } from '../core/catalog';
-import { AttemptSimulation, CompanionId, CosmeticId, LocaleCode, PuzzleInstance } from '../core/types';
+import { AttemptSimulation, ArenaId, CompanionId, CosmeticId, LocaleCode, PuzzleInstance } from '../core/types';
 import { coinTotal, routeCost, routeReady, routeUnit, type SceneDraft } from '../core/sceneInteraction';
 import { addActionTile, addChoiceTray, addSceneLabel, bindChoiceLabels, bindCheckLabel, cargoGeometry, registerSceneTarget } from './scenePieces';
 import { CompanionRig, createCompanion } from './characters';
 import { createCompanionActivity, type CompanionActivity } from './companionActivities';
+import { buildCloudspireCitadel } from './arenas/cloudspireCitadel';
+import { buildCascadeAmphitheater } from './arenas/cascadeAmphitheater';
+import { buildMeadowRailway } from './arenas/meadowRailway';
+import { buildVillageSquare } from './arenas/villageSquare';
 import {
   makeAwningStripeTexture,
   makeClayNoiseTexture,
@@ -38,6 +42,8 @@ export interface SceneBuildContext {
   companionActivity?: CompanionActivity;
   onSimulate?: (sim: AttemptSimulation) => void;
   onParticleEvent?: (event: ParticleEventPayload) => void;
+  /** Optional stage hook allowing arenas to pause decorative loops during reducedMotion/menus. */
+  isAmbientPaused?: () => boolean;
 }
 
 /** Replaces a mesh material's map with a shared labeled texture. */
@@ -102,9 +108,20 @@ export function buildTitleDiorama(
   selectedCompanion: CompanionId,
   selectedCosmetic: CosmeticId,
   maxAniso = 4,
+  arenaId: ArenaId = 'classic',
 ): SceneBuildContext {
   const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], draftUpdaters: [], attemptUiUpdaters: [], disposables: [] };
-  addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
+  if (arenaId === 'cloudspire') {
+    buildCloudspireCitadel(ctx, maxAniso);
+  } else if (arenaId === 'amphitheater') {
+    buildCascadeAmphitheater(ctx, maxAniso);
+  } else if (arenaId === 'meadow') {
+    buildMeadowRailway(ctx, maxAniso);
+  } else if (arenaId === 'village') {
+    buildVillageSquare(ctx, maxAniso);
+  } else {
+    addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
+  }
 
   // Cozy central pedestal stone (warm carved sandstone, zero pure white)
   const stone = new THREE.Mesh(
@@ -138,11 +155,13 @@ export function buildTitleDiorama(
     ctx.companions.push(c);
   }
 
-  // Toy trees framing the back with rich Dragon City greens & warm coral accent
-  addSoftTree(ctx.group, -3.2, -1.6, '#36B368', 1.15, maxAniso);
-  addSoftTree(ctx.group, -2.5, -2.2, '#4EC978', 0.85, maxAniso);
-  addSoftTree(ctx.group, 3.1, -1.7, '#E87A64', 1.05, maxAniso);
-  addSoftTree(ctx.group, 2.3, -2.3, '#F2B738', 0.78, maxAniso);
+  // Toy trees framing the back on Classic Island (themed arenas provide their own framing)
+  if (arenaId === 'classic') {
+    addSoftTree(ctx.group, -3.2, -1.6, '#36B368', 1.15, maxAniso);
+    addSoftTree(ctx.group, -2.5, -2.2, '#4EC978', 0.85, maxAniso);
+    addSoftTree(ctx.group, 3.1, -1.7, '#E87A64', 1.05, maxAniso);
+    addSoftTree(ctx.group, 2.3, -2.3, '#F2B738', 0.78, maxAniso);
+  }
 
   // Cute toy cottage on back-left
   const house = new THREE.Group();
@@ -206,13 +225,24 @@ export function buildPuzzleDiorama(
   colorblindPatterns: boolean,
   maxAniso = 4,
   locale: LocaleCode = 'en-US',
+  arenaId: ArenaId = 'classic',
 ): SceneBuildContext {
   const world = WORLD_BY_ID[puzzle.mode];
   const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], draftUpdaters: [], attemptUiUpdaters: [], disposables: [] };
   const pat = colorblindPatterns ? 'dots' : 'none';
   const isId = locale === 'id-ID';
 
-  addFloatingIslandBase(ctx.group, world.groundColor, 8.8, 6.2, maxAniso);
+  if (arenaId === 'cloudspire') {
+    buildCloudspireCitadel(ctx, maxAniso);
+  } else if (arenaId === 'amphitheater') {
+    buildCascadeAmphitheater(ctx, maxAniso);
+  } else if (arenaId === 'meadow') {
+    buildMeadowRailway(ctx, maxAniso);
+  } else if (arenaId === 'village') {
+    buildVillageSquare(ctx, maxAniso);
+  } else {
+    addFloatingIslandBase(ctx.group, world.groundColor, 8.8, 6.2, maxAniso);
+  }
 
   // The actual selected mascot is the guide, including in Logic Village.
   let guide: CompanionRig | undefined;
@@ -229,9 +259,11 @@ export function buildPuzzleDiorama(
   };
   if (puzzle.mode !== 'logic_village') spawnGuide();
 
-  // Shared ambient trees flanking the back horizon
-  addSoftTree(ctx.group, -3.55, -2.05, world.primaryColor, 0.92, maxAniso);
-  addSoftTree(ctx.group, 3.55, -1.95, world.accentColor, 0.88, maxAniso);
+  // Shared ambient trees flanking the back horizon on Classic Island
+  if (arenaId === 'classic') {
+    addSoftTree(ctx.group, -3.55, -2.05, world.primaryColor, 0.92, maxAniso);
+    addSoftTree(ctx.group, 3.55, -1.95, world.accentColor, 0.88, maxAniso);
+  }
 
   if (puzzle.mode === 'number_tower' && puzzle.payload.towers) {
     const towers = puzzle.payload.towers;

@@ -3,6 +3,7 @@ import type { SceneBuildContext } from './dioramaBuilder';
 import { retainActiveLabelTextures } from './textures';
 import { retainActivePbrTextures } from './pbrMaterials';
 import { retainActiveDigitGeometries } from './proceduralAssets';
+import { retainActiveArenaTextures } from './arenas/arenaResources';
 
 interface Resources {
   geometries: Set<THREE.BufferGeometry>;
@@ -44,6 +45,7 @@ export function disposeSceneBuild(previous: SceneBuildContext, next?: SceneBuild
   }
   retainActiveLabelTextures(keep.textures);
   retainActivePbrTextures(keep.textures);
+  retainActiveArenaTextures(keep.textures);
   retainActiveDigitGeometries(keep.geometries);
   previous.group.clear();
   previous.interactables.length = 0;

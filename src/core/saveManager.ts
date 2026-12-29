@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, COMPANIONS, COSMETICS, WORLDS, WORLD_BY_ID } from './catalog';
+import { ACHIEVEMENTS, ARENAS, COMPANIONS, COSMETICS, WORLDS, WORLD_BY_ID } from './catalog';
 import { getTodayDateKey, hashString } from './rng';
 import { completeCompanionAdventure, sanitizeCompanionMemories, type CompanionMemoryKey } from './companionAdventure';
 import {
@@ -33,6 +33,7 @@ export function createDefaultSettings(): GameSettings {
     analyticsOptIn: false,
     remindersOptIn: false,
     companionDialogue: true,
+    selectedArena: 'classic',
     graphicsQuality: 'auto',
   };
 }
@@ -115,6 +116,9 @@ function migrateSave(raw: unknown): SaveDataV1 {
     settings: {
       ...createDefaultSettings(),
       ...(obj.settings ?? {}),
+      selectedArena: ARENAS.some((a) => a.id === obj.settings?.selectedArena)
+        ? obj.settings!.selectedArena
+        : 'classic',
     },
   };
   // Old saves only retain 120 history entries. Recover a conservative lower

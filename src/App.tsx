@@ -872,6 +872,7 @@ export default function App() {
         solved={solved}
         selectedCompanion={route === 'playing' ? sessionRef.current?.companionId ?? effectiveCompanion : effectiveCompanion}
         selectedCosmetic={save.selectedCosmetic}
+        selectedArena={save.settings.selectedArena ?? 'classic'}
         reducedMotion={save.settings.reducedMotion}
         colorblindPatterns={save.settings.colorblindPatterns}
         graphicsQuality={save.settings.graphicsQuality}

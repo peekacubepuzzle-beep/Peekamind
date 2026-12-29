@@ -369,5 +369,49 @@ for (const locale of locales) for (const world of WORLDS) for (const level of [1
   scenes++;
 }
 if (previous) disposeSceneBuild(previous);
+
+// Validate every themed 3D arena's performance budget & zero-leak lifecycle
+const { getArenaTextureCacheSize } = await import('../src/scene/arenas/arenaResources');
+assert.equal(getArenaTextureCacheSize(), 0, 'No arena textures should remain after Classic disposal');
+
+const csSample = generatePuzzle('number_tower', 1, 'en-US');
+const arenaChecks: Array<{ id: 'cloudspire' | 'amphitheater' | 'meadow' | 'village'; rootName: string }> = [
+  { id: 'cloudspire', rootName: 'CloudspireCitadelArena' },
+  { id: 'amphitheater', rootName: 'CascadeAmphitheaterArena' },
+  { id: 'meadow', rootName: 'MeadowRailwayArena' },
+  { id: 'village', rootName: 'VillageSquareArena' },
+];
+const arenaReports: string[] = [];
+for (const { id, rootName } of arenaChecks) {
+  const b1 = buildPuzzleDiorama(csSample, 'piko', 'none', false, 4, 'en-US', id);
+  const arenaRoot = b1.group.getObjectByName(rootName);
+  assert.ok(arenaRoot, `${rootName} root missing`);
+  let drawables = 0;
+  arenaRoot.traverse(o => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh || o instanceof THREE.Sprite) drawables++;
+  });
+  assert.ok(drawables <= 45, `${id} draw calls regressed: ${drawables}`);
+  const cachedAfterFirst = getArenaTextureCacheSize();
+  assert.ok(cachedAfterFirst > 0, `${id} textures should be cached while active`);
+
+  // Swapping to another level in the SAME arena must reuse cached textures (0 growth)
+  const b2 = buildPuzzleDiorama(generatePuzzle('balance_master', 2, 'id-ID'), 'piko', 'none', false, 4, 'id-ID', id);
+  disposeSceneBuild(b1, b2);
+  assert.equal(getArenaTextureCacheSize(), cachedAfterFirst, `${id} texture cache must not grow across level swaps`);
+
+  // Ambient updater runs safely under both active & paused (reducedMotion/quiet) states
+  b2.isAmbientPaused = () => true;
+  for (const fn of b2.updaters) fn(1 / 30, 1.5, false);
+  b2.isAmbientPaused = () => false;
+  for (const fn of b2.updaters) fn(1 / 30, 2.0, false);
+
+  // Switching back to Classic MUST release every single cached texture immediately
+  const backClassic = buildPuzzleDiorama(csSample, 'piko', 'none', false, 4, 'en-US', 'classic');
+  disposeSceneBuild(b2, backClassic);
+  assert.equal(getArenaTextureCacheSize(), 0, `Switching away from ${id} must dispose all its cached textures`);
+  disposeSceneBuild(backClassic);
+  arenaReports.push(`${id}=${drawables} drawables/${cachedAfterFirst} tex->0`);
+}
+
 assert.ok(retiredLabels > 0);
-console.log(`3D interaction validation passed: ${scenarios} puzzle scenarios, ${scenes} actual Three.js scene builds, ${peakTargets} max touch targets, ${retiredLabels} retired label textures disposed, gestures, synchronized drafts, route costs, life gates and animations.`);
+console.log(`3D interaction validation passed: ${scenarios} puzzle scenarios, ${scenes} actual Three.js scene builds, ${peakTargets} max touch targets, ${retiredLabels} retired label textures disposed, ${arenaReports.join(', ')}, gestures, synchronized drafts, route costs, life gates and animations.`);

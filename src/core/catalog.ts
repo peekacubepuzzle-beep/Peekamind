@@ -1,5 +1,7 @@
 import {
   AchievementMeta,
+  ArenaId,
+  ArenaMeta,
   CompanionMeta,
   CosmeticMeta,
   DifficultyTier,
@@ -215,6 +217,82 @@ export const WORLD_BY_ID: Record<PuzzleModeId, WorldMeta> = WORLDS.reduce(
     return acc;
   },
   {} as Record<PuzzleModeId, WorldMeta>,
+);
+
+export const ARENAS: ArenaMeta[] = [
+  {
+    id: 'classic',
+    order: 1,
+    nameKey: 'arena.classic.name',
+    descKey: 'arena.classic.desc',
+    skyTop: '#68BBE3',
+    skyMid: '#8FD0EC',
+    skyBottom: '#B6E2F5',
+    primaryColor: '#36B368',
+    accentColor: '#C5A477',
+    isDefault: true,
+    unlockStars: 0,
+  },
+  {
+    id: 'cloudspire',
+    order: 2,
+    nameKey: 'arena.cloudspire.name',
+    descKey: 'arena.cloudspire.desc',
+    previewImage: './assets/ui/arena_cloudspire.png',
+    skyTop: '#3E7CC9',
+    skyMid: '#8CB1D9',
+    skyBottom: '#F5B87A',
+    primaryColor: '#D9A760',
+    accentColor: '#52B88C',
+    unlockStars: 0,
+  },
+  {
+    id: 'amphitheater',
+    order: 3,
+    nameKey: 'arena.amphitheater.name',
+    descKey: 'arena.amphitheater.desc',
+    previewImage: './assets/ui/arena_amphitheater.png',
+    skyTop: '#3BB8C9',
+    skyMid: '#9FDDE2',
+    skyBottom: '#F3CFA0',
+    primaryColor: '#DE966E',
+    accentColor: '#4EB4C7',
+    unlockStars: 0,
+  },
+  {
+    id: 'meadow',
+    order: 4,
+    nameKey: 'arena.meadow.name',
+    descKey: 'arena.meadow.desc',
+    previewImage: './assets/ui/arena_meadow.png',
+    skyTop: '#4EA8E3',
+    skyMid: '#8FD0F2',
+    skyBottom: '#D6EEF9',
+    primaryColor: '#76B54C',
+    accentColor: '#C4533C',
+    unlockStars: 0,
+  },
+  {
+    id: 'village',
+    order: 5,
+    nameKey: 'arena.village.name',
+    descKey: 'arena.village.desc',
+    previewImage: './assets/ui/arena_village.png',
+    skyTop: '#5E9CB9',
+    skyMid: '#DAC9A9',
+    skyBottom: '#F2C082',
+    primaryColor: '#C9986B',
+    accentColor: '#C97043',
+    unlockStars: 0,
+  },
+];
+
+export const ARENA_BY_ID: Record<ArenaId, ArenaMeta> = ARENAS.reduce(
+  (acc, a) => {
+    acc[a.id] = a;
+    return acc;
+  },
+  {} as Record<ArenaId, ArenaMeta>,
 );
 
 export const COMPANIONS: CompanionMeta[] = [
