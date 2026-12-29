@@ -337,6 +337,32 @@ export const ARENAS: ArenaMeta[] = [
     accentColor: '#C59A55',
     unlockStars: 0,
   },
+  {
+    id: 'canyon',
+    order: 10,
+    nameKey: 'arena.canyon.name',
+    descKey: 'arena.canyon.desc',
+    previewImage: './assets/ui/arena_canyon.png',
+    skyTop: '#64ADDC',
+    skyMid: '#B9DDEF',
+    skyBottom: '#F5DEC4',
+    primaryColor: '#CE8150',
+    accentColor: '#699B4E',
+    unlockStars: 0,
+  },
+  {
+    id: 'prism',
+    order: 11,
+    nameKey: 'arena.prism.name',
+    descKey: 'arena.prism.desc',
+    previewImage: './assets/ui/arena_prism.png',
+    skyTop: '#8FAFE8',
+    skyMid: '#C7B8E8',
+    skyBottom: '#F4CFE3',
+    primaryColor: '#C9A462',
+    accentColor: '#8ED6EB',
+    unlockStars: 0,
+  },
 ];
 
 export const ARENA_BY_ID: Record<ArenaId, ArenaMeta> = ARENAS.reduce(

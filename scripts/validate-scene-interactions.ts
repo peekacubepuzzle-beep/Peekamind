@@ -375,7 +375,7 @@ const { getArenaTextureCacheSize } = await import('../src/scene/arenas/arenaReso
 assert.equal(getArenaTextureCacheSize(), 0, 'No arena textures should remain after Classic disposal');
 
 const csSample = generatePuzzle('number_tower', 1, 'en-US');
-const arenaChecks: Array<{ id: 'cloudspire' | 'amphitheater' | 'meadow' | 'village' | 'harbor' | 'clockwork' | 'garden' | 'courtyard'; rootName: string }> = [
+const arenaChecks: Array<{ id: 'cloudspire' | 'amphitheater' | 'meadow' | 'village' | 'harbor' | 'clockwork' | 'garden' | 'courtyard' | 'canyon' | 'prism'; rootName: string }> = [
   { id: 'cloudspire', rootName: 'CloudspireCitadelArena' },
   { id: 'amphitheater', rootName: 'CascadeAmphitheaterArena' },
   { id: 'meadow', rootName: 'MeadowRailwayArena' },
@@ -384,6 +384,8 @@ const arenaChecks: Array<{ id: 'cloudspire' | 'amphitheater' | 'meadow' | 'villa
   { id: 'clockwork', rootName: 'ClockworkDeckArena' },
   { id: 'garden', rootName: 'WisteriaGardenArena' },
   { id: 'courtyard', rootName: 'MysteryCourtyardArena' },
+  { id: 'canyon', rootName: 'CanyonMesaArena' },
+  { id: 'prism', rootName: 'PrismStarArena' },
 ];
 const arenaReports: string[] = [];
 for (const { id, rootName } of arenaChecks) {

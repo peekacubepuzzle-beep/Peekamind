@@ -14,6 +14,8 @@ import { buildHarborPier } from './arenas/harborPier';
 import { buildClockworkDeck } from './arenas/clockworkDeck';
 import { buildWisteriaGarden } from './arenas/wisteriaGarden';
 import { buildMysteryCourtyard } from './arenas/mysteryCourtyard';
+import { buildCanyonMesa } from './arenas/canyonMesa';
+import { buildPrismStar } from './arenas/prismStar';
 import {
   makeAwningStripeTexture,
   makeClayNoiseTexture,
@@ -131,6 +133,10 @@ export function buildTitleDiorama(
     buildWisteriaGarden(ctx, maxAniso);
   } else if (arenaId === 'courtyard') {
     buildMysteryCourtyard(ctx, maxAniso);
+  } else if (arenaId === 'canyon') {
+    buildCanyonMesa(ctx, maxAniso);
+  } else if (arenaId === 'prism') {
+    buildPrismStar(ctx, maxAniso);
   } else {
     addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
   }
@@ -260,6 +266,10 @@ export function buildPuzzleDiorama(
     buildWisteriaGarden(ctx, maxAniso);
   } else if (arenaId === 'courtyard') {
     buildMysteryCourtyard(ctx, maxAniso);
+  } else if (arenaId === 'canyon') {
+    buildCanyonMesa(ctx, maxAniso);
+  } else if (arenaId === 'prism') {
+    buildPrismStar(ctx, maxAniso);
   } else {
     addFloatingIslandBase(ctx.group, world.groundColor, 8.8, 6.2, maxAniso);
   }
