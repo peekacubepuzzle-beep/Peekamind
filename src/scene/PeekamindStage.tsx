@@ -7,17 +7,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ARENA_BY_ID, WORLD_BY_ID } from '../core/catalog';
 import { ArenaId, AttemptSimulation, CompanionId, CosmeticId, ExpressionType, LocaleCode, PuzzleInstance } from '../core/types';
-import { AtmosphereSystem, DEFAULT_ATMOSPHERE_CONFIG, createAtmosphereSystem, createDistantIslands } from './atmosphere';
-import { CLOUDSPIRE_ATMOSPHERE } from './arenas/cloudspireCitadel';
-import { AMPHITHEATER_ATMOSPHERE } from './arenas/cascadeAmphitheater';
-import { MEADOW_ATMOSPHERE } from './arenas/meadowRailway';
-import { VILLAGE_ATMOSPHERE } from './arenas/villageSquare';
-import { HARBOR_ATMOSPHERE } from './arenas/harborPier';
-import { CLOCKWORK_ATMOSPHERE } from './arenas/clockworkDeck';
-import { GARDEN_ATMOSPHERE } from './arenas/wisteriaGarden';
-import { COURTYARD_ATMOSPHERE } from './arenas/mysteryCourtyard';
-import { CANYON_ATMOSPHERE } from './arenas/canyonMesa';
-import { PRISM_ATMOSPHERE } from './arenas/prismStar';
+import { AtmosphereSystem, createAtmosphereSystem, createDistantIslands } from './atmosphere';
+import { computeSeasonMoodLook, pickRandomSeasonMood, type SeasonMood } from './seasonMood';
 import { createVolumetricCloudSystem, VolumetricCloudSystem } from './volumetricClouds';
 import { createGPUParticleSystem, GPUParticleSystem } from './gpuParticles';
 import { createMotionBlurSystem, MotionBlurSystem } from './motionBlur';
@@ -153,7 +144,8 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
   const lastSimSeqRef = useRef<number>(0);
   const useCameraEffectsRef = useRef(true);
   const shadowDirtyRef = useRef(true);
-  const lastArenaRef = useRef<ArenaId>('classic');
+  const lastMoodRef = useRef<SeasonMood | null>(null);
+  const lastMoodKeyRef = useRef<string>('');
 
   solvedRef.current = solved;
   reducedMotionRef.current = reducedMotion;
@@ -246,6 +238,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     // - On desktop_high, raymarched volumetric clouds handle the sky layer
     const atmosphere = createAtmosphereSystem(renderer, scene, key, hemi, {
       skyDomeClouds: !profile.useRaymarchedClouds,
+      skipInitialEnv: true,
     });
     atmosphere.updateSkyPosition(camera.position);
     atmosphereRef.current = atmosphere;
@@ -543,6 +536,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       frameId = window.setTimeout(poll, 6);
     };
 
+    let lastParticleElapsed = 0;
     const parallaxPos = new THREE.Vector2(0, 0);
     const parallaxVel = new THREE.Vector2(0, 0);
     const prevAppliedOffset = new THREE.Vector3(0, 0, 0);
@@ -630,12 +624,13 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       prevAppliedOffset.copy(nextAppliedOffset);
 
       atmosphere.updateSkyPosition(camera.position);
-      if (!reducedMotionRef.current) {
+      const ambientFrozen = reducedMotionRef.current || quietRef.current;
+      if (!ambientFrozen) {
         atmosphere.setTime(elapsed);
       }
 
-      // Gentle ambient float on distant islands
-      if (!reducedMotionRef.current && distantWorldRef.current) {
+      // Gentle ambient float on distant islands (frozen during quiet overlays / reducedMotion)
+      if (!ambientFrozen && distantWorldRef.current) {
         for (const child of distantWorldRef.current.children) {
           const baseY = child.userData.baseY as number | undefined;
           if (baseY === undefined) continue;
@@ -657,8 +652,8 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
         build.companionActivity?.update(dt, reducedMotionRef.current);
       }
 
-      // 100% analytical GPU particle clock update (zero FBO passes, zero CPU loops)
-      particleSystem.update(reducedMotionRef.current ? 0.001 : dt, elapsed);
+      // 100% analytical GPU particle clock update (frozen when reducedMotion/quiet is active!)
+      particleSystem.update(ambientFrozen ? 0.001 : dt, ambientFrozen ? lastParticleElapsed : (lastParticleElapsed = elapsed));
 
       // Throttled shadow map refresh (major battery & GPU win on mobile phones)
       if (
@@ -761,7 +756,8 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       cloudSystemRef.current = null;
       atmosphere.dispose();
       atmosphereRef.current = null;
-      lastArenaRef.current = 'classic';
+      lastMoodRef.current = null;
+      lastMoodKeyRef.current = '';
       if (distantWorldRef.current) {
         scene.remove(distantWorldRef.current);
         const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
@@ -841,33 +837,16 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     camResettingRef.current = true;
     lastSimSeqRef.current = 0;
 
-    // Match sky lighting & sunset warmth ONLY when the selected 3D arena actually changes
-    // (avoids expensive 6-face PMREM cubemap rebuilds on every level/companion swap).
-    if (atmosphereRef.current && lastArenaRef.current !== selectedArena) {
-      lastArenaRef.current = selectedArena;
-      const preset =
-        selectedArena === 'cloudspire'
-          ? CLOUDSPIRE_ATMOSPHERE
-          : selectedArena === 'amphitheater'
-            ? AMPHITHEATER_ATMOSPHERE
-            : selectedArena === 'meadow'
-              ? MEADOW_ATMOSPHERE
-              : selectedArena === 'village'
-                ? VILLAGE_ATMOSPHERE
-                : selectedArena === 'harbor'
-                  ? HARBOR_ATMOSPHERE
-                  : selectedArena === 'clockwork'
-                    ? CLOCKWORK_ATMOSPHERE
-                    : selectedArena === 'garden'
-                      ? GARDEN_ATMOSPHERE
-                      : selectedArena === 'courtyard'
-                        ? COURTYARD_ATMOSPHERE
-                        : selectedArena === 'canyon'
-                          ? CANYON_ATMOSPHERE
-                          : selectedArena === 'prism'
-                            ? PRISM_ATMOSPHERE
-                            : DEFAULT_ATMOSPHERE_CONFIG;
-      atmosphereRef.current.setParams(preset);
+    // Pick a fresh random 4-season × 5-time-of-day mood ONLY on new title/puzzle/arena visits
+    // (avoids redundant 6-face PMREM cubemap rebuilds when tweaking companions/cosmetics/hints).
+    const moodKey = `${mode}:${puzzle?.id ?? 'title'}:${selectedArena}:${sceneVisit}`;
+    if (atmosphereRef.current && lastMoodKeyRef.current !== moodKey) {
+      lastMoodKeyRef.current = moodKey;
+      const nextMood = pickRandomSeasonMood(lastMoodRef.current ?? undefined);
+      lastMoodRef.current = nextMood;
+      const nextLook = computeSeasonMoodLook(nextMood);
+      atmosphereRef.current.setSeasonMood(nextMood);
+      particleSystemRef.current?.setSeasonMood(nextLook.seasonIndex, nextLook.nightFactor);
     }
   }, [mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, selectedArena, colorblindPatterns, graphicsQuality, locale]);
 

@@ -419,5 +419,49 @@ for (const { id, rootName } of arenaChecks) {
   arenaReports.push(`${id}=${drawables} drawables/${cachedAfterFirst} tex->0`);
 }
 
+// Validate all 20 (4 seasons × 5 times of day) sky & lighting mood combinations
+const { ALL_SEASONS, ALL_TIMES_OF_DAY, computeSeasonMoodLook, nextSeasonMoodFromBag, resetMoodBag } = await import('../src/scene/seasonMood');
+let moodCount = 0;
+for (const season of ALL_SEASONS) {
+  for (const timeOfDay of ALL_TIMES_OF_DAY) {
+    const look = computeSeasonMoodLook({ season, timeOfDay });
+    assert.equal(look, computeSeasonMoodLook({ season, timeOfDay }), `Mood look must be cached for ${season}:${timeOfDay}`);
+    assert.ok(Number.isFinite(look.sunIntensity) && look.sunIntensity > 0, `Invalid sunIntensity for ${season}:${timeOfDay}`);
+    assert.ok(Number.isFinite(look.hemiIntensity) && look.hemiIntensity > 0, `Invalid hemiIntensity for ${season}:${timeOfDay}`);
+    assert.ok(Number.isFinite(look.envIntensity) && look.envIntensity > 0, `Invalid envIntensity for ${season}:${timeOfDay}`);
+    assert.ok(look.zenithColor.r >= 0 && look.horizonColor.g >= 0 && look.lowerSkyColor.b >= 0, `Invalid sky colors for ${season}:${timeOfDay}`);
+    assert.ok(look.aerialScale <= 0.3, `Near-island aerialScale should stay clean/fog-free for ${season}:${timeOfDay}`);
+    moodCount++;
+  }
+}
+assert.equal(moodCount, 20, 'Expected 4x5=20 season/time moods');
+
+// Verify fair shuffle-bag rotation: every 20-pick cycle covers ALL 20 unique combos with zero back-to-back repeats
+resetMoodBag(false);
+let detSeed = 1337;
+const detRng = () => {
+  detSeed = (detSeed * 1664525 + 1013904223) >>> 0;
+  return detSeed / 4294967296;
+};
+let prevMood = nextSeasonMoodFromBag(undefined, detRng, false);
+let bothDiffCount = 0;
+for (let cycle = 0; cycle < 5; cycle++) {
+  const seen = new Set<string>(cycle === 0 ? [`${prevMood.season}:${prevMood.timeOfDay}`] : []);
+  const remaining = cycle === 0 ? 19 : 20;
+  for (let i = 0; i < remaining; i++) {
+    const nextMood = nextSeasonMoodFromBag(prevMood, detRng, false);
+    const key = `${nextMood.season}:${nextMood.timeOfDay}`;
+    assert.ok(!seen.has(key), `Shuffle bag repeated ${key} inside cycle ${cycle}`);
+    assert.ok(!(nextMood.season === prevMood.season && nextMood.timeOfDay === prevMood.timeOfDay), 'Mood pair repeated consecutively');
+    if (nextMood.season !== prevMood.season && nextMood.timeOfDay !== prevMood.timeOfDay) {
+      bothDiffCount++;
+    }
+    seen.add(key);
+    prevMood = nextMood;
+  }
+  assert.equal(seen.size, 20, `Cycle ${cycle} must cover all 20 unique moods`);
+}
+assert.ok(bothDiffCount >= 90, `Expected high season+time variety across 99 transitions, got ${bothDiffCount}/99`);
+
 assert.ok(retiredLabels > 0);
-console.log(`3D interaction validation passed: ${scenarios} puzzle scenarios, ${scenes} actual Three.js scene builds, ${peakTargets} max touch targets, ${retiredLabels} retired label textures disposed, ${arenaReports.join(', ')}, gestures, synchronized drafts, route costs, life gates and animations.`);
+console.log(`3D interaction validation passed: ${scenarios} puzzle scenarios, ${scenes} actual Three.js scene builds, ${peakTargets} max touch targets, ${retiredLabels} retired label textures disposed, ${arenaReports.join(', ')}, ${moodCount} season/time moods (${bothDiffCount}/99 both-axis varied), gestures, synchronized drafts, route costs, life gates and animations.`);

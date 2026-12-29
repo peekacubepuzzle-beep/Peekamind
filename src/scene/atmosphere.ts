@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeSeasonMoodLook, type SeasonMood } from './seasonMood';
 
 export interface AtmosphereConfig {
   sunDirection: THREE.Vector3;
@@ -12,6 +13,8 @@ export interface AtmosphereConfig {
   cloudWindSpeed: number;
   /** When true, renders fluffy zero-raymarch cumulus clouds directly in the main Sky Dome (mobile/low-end) */
   skyDomeClouds?: boolean;
+  /** Skip initial PMREM bake when caller immediately calls setSeasonMood on mount */
+  skipInitialEnv?: boolean;
 }
 
 export interface AtmosphereUniforms {
@@ -28,6 +31,16 @@ export interface AtmosphereUniforms {
   /** Precomputed CPU uniforms eliminate heavy per-fragment Rayleigh/Mie sky recomputation on every mesh */
   uHorizonColor: { value: THREE.Color };
   uSunColor: { value: THREE.Color };
+  /** 4 Seasons × 5 Times of Day crisp palette uniforms (zero gray fog!) */
+  uUseMoodPalette: { value: number };
+  uMoodZenith: { value: THREE.Color };
+  uMoodHorizon: { value: THREE.Color };
+  uMoodLower: { value: THREE.Color };
+  uMoodCloudLit: { value: THREE.Color };
+  uMoodCloudShade: { value: THREE.Color };
+  uMoodStarStrength: { value: number };
+  uMoodSunTint: { value: THREE.Color };
+  uMoodNightFactor: { value: number };
 }
 
 export interface AtmosphereLightingState {
@@ -48,6 +61,8 @@ export interface AtmosphereSystem {
   getLightingState: () => AtmosphereLightingState;
   setSunDirection: (dir: THREE.Vector3) => void;
   setParams: (partial: Partial<AtmosphereConfig>) => void;
+  setSeasonMood: (mood: SeasonMood) => void;
+  getSeasonMood: () => SeasonMood | null;
   setTime: (elapsedSec: number) => void;
   updateEnvironment: () => void;
   applyToScene: (root: THREE.Object3D) => void;
@@ -285,6 +300,15 @@ uniform float uTime;
 uniform float uCloudCoverage;
 uniform vec3 uCloudWindDir;
 uniform float uSkyCloudLayer;
+uniform float uUseMoodPalette;
+uniform vec3 uMoodZenith;
+uniform vec3 uMoodHorizon;
+uniform vec3 uMoodLower;
+uniform vec3 uMoodCloudLit;
+uniform vec3 uMoodCloudShade;
+uniform float uMoodStarStrength;
+uniform vec3 uMoodSunTint;
+uniform float uMoodNightFactor;
 
 varying vec3 vWorldDir;
 
@@ -293,38 +317,76 @@ ${CLOUD_NOISE_GLSL}
 
 void main() {
   vec3 dir = normalize(vWorldDir);
-  vec3 col = evaluateAtmosphereSky(
-    dir,
-    uSunDirection,
-    uRayleighCoeff,
-    uMieCoeff,
-    uMieDirectionalG,
-    uAtmosphereDensity,
-    true
-  );
+  vec3 sunDir = normalize(uSunDirection);
+  vec3 col;
+
+  if (uUseMoodPalette > 0.5) {
+    // Clean diorama-tuned vertical gradient so the sky visible BEHIND the floating island is vibrant & fog-free
+    float tUpper = smoothstep(-0.14, 0.48, dir.y);
+    float tLower = smoothstep(0.02, -0.5, dir.y);
+    col = mix(uMoodHorizon, uMoodZenith, tUpper);
+    col = mix(col, uMoodLower, tLower * 0.72);
+    // Gentle linear boost tuned for ACESFilmic exposure 0.85 so colors stay vivid like the concept sheet
+    col *= 1.18;
+
+    // Soft sun halo (day/dawn/sunset) or delicate silvery moon glow (night)
+    float cosSun = max(0.0, dot(dir, sunDir));
+    float haloPow = mix(10.0, 22.0, uMoodNightFactor);
+    float haloAmp = mix(0.28, 0.16, uMoodNightFactor);
+    col += uMoodSunTint * (pow(cosSun, haloPow) * haloAmp + smoothstep(0.9965, 0.9992, cosSun) * mix(0.55, 0.35, uMoodNightFactor));
+
+    // Crisp zero-texture, zero-trig twinkling stars gated strictly to visible upper/mid sky
+    if (uMoodStarStrength > 0.02 && dir.y > -0.44) {
+      float starBand = smoothstep(-0.44, 0.14, dir.y);
+      vec2 sUv = (dir.xz / (abs(dir.y) + 0.58)) * 18.0;
+      vec2 cell = floor(sUv);
+      vec2 local = fract(sUv) - 0.5;
+      float h = cloudHash21(cell);
+      if (h > 0.945) {
+        vec2 jitter = vec2(cloudHash21(cell + 17.3), cloudHash21(cell + 41.9)) - 0.5;
+        float dist = length(local - jitter * 0.55);
+        float twinkle = 0.62 + 0.38 * sin(uTime * (1.8 + fract(h * 57.0) * 2.2) + h * 120.0);
+        float star = smoothstep(0.11, 0.015, dist) * twinkle * starBand * uMoodStarStrength;
+        col += mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.96, 0.86), fract(h * 19.0)) * star * 1.45;
+      }
+    }
+  } else {
+    col = evaluateAtmosphereSky(
+      dir,
+      uSunDirection,
+      uRayleighCoeff,
+      uMieCoeff,
+      uMieDirectionalG,
+      uAtmosphereDensity,
+      true
+    );
+  }
 
   // Lush zero-raymarch stylized cumulus clouds baked into Sky Dome (for PMREM AND ultra-light mobile rendering!)
   if (uSkyCloudLayer > 0.5) {
-    vec3 sunDir = normalize(uSunDirection);
-    vec3 sunTrans = atmoSunTransmittance(sunDir, uRayleighCoeff, uMieCoeff, uAtmosphereDensity);
-    float upMask = smoothstep(-0.04, 0.14, dir.y) * smoothstep(0.95, 0.35, dir.y);
-    float lowSeaMask = smoothstep(0.06, -0.32, dir.y);
-    vec2 windDrift = uCloudWindDir.xz * (uTime * 0.022);
-    vec2 projUv = dir.xz / (abs(dir.y) + 0.26) * 1.18 - windDrift;
-    // Second shifted sample creates soft Beer-Lambert top-to-bottom puffy shading!
+    float upMask = smoothstep(-0.08, 0.12, dir.y) * smoothstep(0.95, 0.32, dir.y);
+    float lowSeaMask = smoothstep(0.06, -0.36, dir.y);
+    vec2 windDrift = uCloudWindDir.xz * (uTime * 0.02);
+    vec2 projUv = dir.xz / (abs(dir.y) + 0.28) * 1.15 - windDrift;
     float cNoise = cloudFbm2D(projUv);
     float cLitSample = cloudFbm2D(projUv + sunDir.xz * 0.16);
-    float thresh = mix(0.66, 0.40, clamp(uCloudCoverage, 0.0, 1.0));
-    float upperCloud = smoothstep(thresh - 0.08, thresh + 0.22, cNoise) * upMask * 0.86;
-    float seaCloud = smoothstep(0.32, 0.68, cNoise) * lowSeaMask * 0.58;
-    float cloudAmt = clamp(upperCloud + seaCloud, 0.0, 0.88);
+    float thresh = mix(0.68, 0.42, clamp(uCloudCoverage, 0.0, 1.0));
+    float upperCloud = smoothstep(thresh - 0.08, thresh + 0.22, cNoise) * upMask * 0.72;
+    float seaCloud = smoothstep(0.38, 0.72, cNoise) * lowSeaMask * 0.48;
+    float cloudAmt = clamp(upperCloud + seaCloud, 0.0, 0.78);
     float sunAlign = max(0.0001, dot(dir, sunDir));
-    float selfShade = clamp(0.45 + (cNoise - cLitSample) * 1.35, 0.2, 1.0);
-    float silverLining = pow(sunAlign, 4.0) * 0.28;
-    vec3 cloudLit = sunTrans * (mix(vec3(0.88, 0.92, 0.96), vec3(1.06, 0.99, 0.88), pow(sunAlign, 2.0)) + vec3(silverLining));
-    vec3 cloudShade = mix(col, vec3(0.42, 0.64, 0.86), 0.42);
-    vec3 cloudCol = mix(cloudShade, cloudLit, selfShade * 0.78 + 0.22);
-    col = mix(col, cloudCol, cloudAmt);
+    float selfShade = clamp(0.48 + (cNoise - cLitSample) * 1.25, 0.22, 1.0);
+    if (uUseMoodPalette > 0.5) {
+      vec3 cloudCol = mix(uMoodCloudShade, uMoodCloudLit, selfShade * 0.78 + 0.22) * 1.12;
+      col = mix(col, cloudCol, cloudAmt);
+    } else {
+      vec3 sunTrans = atmoSunTransmittance(sunDir, uRayleighCoeff, uMieCoeff, uAtmosphereDensity);
+      float silverLining = pow(sunAlign, 4.0) * 0.28;
+      vec3 cloudLit = sunTrans * (mix(vec3(0.88, 0.92, 0.96), vec3(1.06, 0.99, 0.88), pow(sunAlign, 2.0)) + vec3(silverLining));
+      vec3 cloudShade = mix(col, vec3(0.42, 0.64, 0.86), 0.42);
+      vec3 cloudCol = mix(cloudShade, cloudLit, selfShade * 0.78 + 0.22);
+      col = mix(col, cloudCol, cloudAmt);
+    }
   }
 
   gl_FragColor = vec4(col, 1.0);
@@ -370,16 +432,16 @@ const ATMO_FRAGMENT_INJECT = /* glsl */ `
   float atmoCloudShade = sampleCloudShadowFast(vAtmoWorldPos, atmoSunNorm, uTime, uCloudWindDir, uCloudCoverage);
   gl_FragColor.rgb *= 1.0 - (atmoCloudShade * uCloudShadowStrength * smoothstep(0.02, 0.3, atmoSunNorm.y));
 
-  // Calibrated fast Aerial Perspective using precomputed horizon/sun uniforms
-  float atmoRange = max(0.0, atmoDist - 5.5);
-  float nearFade = smoothstep(0.0, 14.0, atmoDist);
-  float opticalDepth = atmoRange * 0.0115 * uAtmosphereDensity * uAerialScale * mix(0.18, 1.0, nearFade);
-  float atmoInWeight = 1.0 - exp(-opticalDepth * 1.18);
+  // Razor-clean hero island (zero haze inside 16 units) while distant islands keep gentle atmospheric depth
+  float atmoRange = max(0.0, atmoDist - 16.0);
+  float nearFade = smoothstep(14.0, 32.0, atmoDist);
+  float opticalDepth = atmoRange * 0.0095 * uAtmosphereDensity * uAerialScale * nearFade;
+  float atmoInWeight = 1.0 - exp(-opticalDepth * 1.08);
   vec3 atmoViewDir = atmoToFrag / atmoDist;
   float mieCos = max(0.0, dot(atmoViewDir, atmoSunNorm));
-  vec3 atmoScatterCol = mix(uHorizonColor, uSunColor * 0.92, mieCos * mieCos * 0.28);
+  vec3 atmoScatterCol = mix(uHorizonColor, uSunColor * 0.92, mieCos * mieCos * 0.22);
 
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmoScatterCol, clamp(atmoInWeight * 0.92, 0.0, 0.88));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmoScatterCol, clamp(atmoInWeight * 0.86, 0.0, 0.78));
 }
 `;
 
@@ -591,6 +653,15 @@ export function createAtmosphereSystem(
     uCloudWindDir: { value: DEFAULT_CLOUD_WIND_DIR.clone() },
     uHorizonColor: { value: new THREE.Color('#B6E2F5') },
     uSunColor: { value: new THREE.Color('#FFEED4') },
+    uUseMoodPalette: { value: 0.0 },
+    uMoodZenith: { value: new THREE.Color('#4EA7E2') },
+    uMoodHorizon: { value: new THREE.Color('#BEE4F7') },
+    uMoodLower: { value: new THREE.Color('#B2DAEE') },
+    uMoodCloudLit: { value: new THREE.Color('#FFFFFF') },
+    uMoodCloudShade: { value: new THREE.Color('#A2CBE5') },
+    uMoodStarStrength: { value: 0.0 },
+    uMoodSunTint: { value: new THREE.Color('#FFF1D8') },
+    uMoodNightFactor: { value: 0.0 },
   };
 
   // Render fluffy zero-raymarch cumulus clouds straight on the Sky Dome when requested (mobile/low-end)
@@ -641,6 +712,9 @@ export function createAtmosphereSystem(
     uniforms.uCloudShadowStrength.value = config.cloudShadowStrength;
   };
 
+  let activeMood: SeasonMood | null = null;
+  let lastMoodKey = '';
+
   const setParams = (partial: Partial<AtmosphereConfig>) => {
     if (partial.sunDirection) config.sunDirection.copy(partial.sunDirection).normalize();
     if (partial.rayleighCoeff) config.rayleighCoeff.copy(partial.rayleighCoeff);
@@ -657,6 +731,58 @@ export function createAtmosphereSystem(
     updateEnvironment();
   };
 
+  const setSeasonMood = (mood: SeasonMood) => {
+    const key = `${mood.season}:${mood.timeOfDay}`;
+    if (key === lastMoodKey) return;
+    lastMoodKey = key;
+    activeMood = mood;
+
+    const look = computeSeasonMoodLook(mood);
+    config.sunDirection.copy(look.sunDirection);
+    config.cloudCoverage = look.cloudCoverage;
+    config.cloudShadowStrength = look.cloudShadowStrength;
+    config.cloudWindSpeed = look.cloudWindSpeed;
+    config.aerialScale = look.aerialScale;
+
+    uniforms.uUseMoodPalette.value = 1.0;
+    uniforms.uMoodZenith.value.copy(look.zenithColor);
+    uniforms.uMoodHorizon.value.copy(look.horizonColor);
+    uniforms.uMoodLower.value.copy(look.lowerSkyColor);
+    uniforms.uMoodCloudLit.value.copy(look.cloudLitColor);
+    uniforms.uMoodCloudShade.value.copy(look.cloudShadeColor);
+    uniforms.uMoodStarStrength.value = look.starStrength;
+    uniforms.uMoodSunTint.value.copy(look.sunColor);
+    uniforms.uMoodNightFactor.value = look.nightFactor;
+
+    syncUniforms();
+
+    // Directly synchronize lighting & horizon haze colors with the exact mood palette
+    keyLight.position.copy(look.sunDirection).multiplyScalar(16.0);
+    keyLight.color.copy(look.sunColor);
+    keyLight.intensity = look.sunIntensity;
+    hemiLight.color.copy(look.hemiSkyColor);
+    hemiLight.groundColor.copy(look.hemiGroundColor);
+    hemiLight.intensity = look.hemiIntensity;
+    uniforms.uHorizonColor.value.copy(look.horizonColor);
+    uniforms.uSunColor.value.copy(look.sunColor);
+
+    lastLighting.sunColor.copy(look.sunColor);
+    lastLighting.sunIntensity = look.sunIntensity;
+    lastLighting.hemiSkyColor.copy(look.hemiSkyColor);
+    lastLighting.hemiGroundColor.copy(look.hemiGroundColor);
+    lastLighting.hemiIntensity = look.hemiIntensity;
+    lastLighting.horizonColor.copy(look.horizonColor);
+    lastLighting.zenithColor.copy(look.zenithColor);
+
+    const nextRT = pmrem.fromScene(skyScene, 0.04, 0.1, 120);
+    scene.environment = nextRT.texture;
+    scene.environmentIntensity = look.envIntensity;
+    if (currentEnvRT) {
+      currentEnvRT.dispose();
+    }
+    currentEnvRT = nextRT;
+  };
+
   const setSunDirection = (dir: THREE.Vector3) => {
     setParams({ sunDirection: dir });
   };
@@ -665,10 +791,12 @@ export function createAtmosphereSystem(
     uniforms.uTime.value = elapsedSec * config.cloudWindSpeed;
   };
 
-  // Initial synchronized setup
+  // Initial synchronized setup (skip double PMREM bake if caller immediately sets a mood)
   syncUniforms();
   syncLights();
-  updateEnvironment();
+  if (!initialConfig?.skipInitialEnv) {
+    updateEnvironment();
+  }
 
   return {
     uniforms,
@@ -690,6 +818,8 @@ export function createAtmosphereSystem(
     }),
     setSunDirection,
     setParams,
+    setSeasonMood,
+    getSeasonMood: () => activeMood,
     setTime,
     updateEnvironment,
     applyToScene: (root: THREE.Object3D) => applyAtmosphericScatteringToScene(root, uniforms),

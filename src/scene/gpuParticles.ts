@@ -34,6 +34,7 @@ export interface GPUParticleSystem {
   emitVictoryBurst: (centerPos: THREE.Vector3, mascotPos?: THREE.Vector3, count?: number) => void;
   emitHeavySparks: (worldPos: THREE.Vector3, directionSign?: number, count?: number) => void;
   setTableTopY: (y: number) => void;
+  setSeasonMood: (seasonIndex: number, nightFactor: number) => void;
   dispose: () => void;
 }
 
@@ -125,7 +126,9 @@ attribute vec4 aParams; // x=seed, y=kind (0=mote, 1=green leaf, 2=coral blossom
 uniform float uTime;
 uniform float uTableTopY;
 uniform vec3 uCloudWindDir;
-uniform float uPassMode; // 0 = normal (leaves/blossoms), 1 = additive (motes)
+uniform float uPassMode; // 0 = normal (petals/leaves/snowflakes), 1 = additive (sparkles/motes)
+uniform float uSeasonMode; // 0 = spring, 1 = summer, 2 = autumn, 3 = winter
+uniform float uNightFactor; // 0 = day .. 1 = night
 
 varying vec2 vQuadUv;
 varying vec3 vWorldPos;
@@ -155,50 +158,91 @@ void main() {
   float lifeAlpha;
 
   if (isMote) {
-    float speed = 0.14 + seed * 0.16;
-    float life = fract(uTime * speed + phase);
-    lifeAlpha = smoothstep(0.0, 0.16, life) * (1.0 - smoothstep(0.75, 1.0, life));
-
-    float ang = phase * 6.2831853 + uTime * (0.22 + seed * 0.18) * (seed > 0.5 ? 1.0 : -1.0);
-    float bob = sin(uTime * (0.85 + seed * 0.9) + phase * 19.0) * 0.45;
-    if (seed < 0.72) {
-      worldCenter = vec3(cos(ang) * rad, uTableTopY + 0.55 + fract(phase * 3.7) * 4.2 + bob, sin(ang) * rad * 0.75);
-      size = mix(0.09, 0.19, fract(seed * 7.3));
-    } else {
-      worldCenter = vec3((fract(seed * 13.7) - 0.5) * 58.0 + sin(uTime * 0.25 + phase * 8.0) * 2.5,
-                         -3.0 + fract(phase * 5.3) * 14.0 + bob * 1.6,
-                         -20.0 - fract(seed * 19.1) * 55.0);
-      size = mix(0.24, 0.44, fract(seed * 5.1));
+    // Summer has extra crisp sparkles; winter adds faint frosty glints; night boosts gentle firefly shimmer
+    float moteKeep = (uSeasonMode > 0.5 && uSeasonMode < 1.5) ? 0.92 : (uNightFactor > 0.5 ? 0.8 : 0.42);
+    if (seed > moteKeep) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
     }
-    float twinkle = 0.62 + 0.38 * sin(uTime * (2.0 + seed * 3.0) + phase * 37.0);
-    vColor = seed < 0.62 ? vec3(0.95, 0.68, 0.18) : vec3(0.20, 0.78, 0.44);
-    vAlpha = lifeAlpha * twinkle * 0.74;
+
+    float speed = 0.1 + seed * 0.12;
+    float life = fract(uTime * speed + phase);
+    lifeAlpha = smoothstep(0.0, 0.18, life) * (1.0 - smoothstep(0.75, 1.0, life));
+
+    float ang = phase * 6.2831853 + uTime * (0.16 + seed * 0.14) * (seed > 0.5 ? 1.0 : -1.0);
+    float bob = sin(uTime * (0.72 + seed * 0.65) + phase * 19.0) * 0.42;
+    float outerRad = 2.8 + rad * 0.95;
+    worldCenter = vec3(cos(ang) * outerRad, uTableTopY + 0.6 + fract(phase * 3.7) * 4.4 + bob, sin(ang) * outerRad * 0.7 - 0.8);
+    size = mix(0.08, 0.16, fract(seed * 7.3));
+
+    float twinkle = 0.5 + 0.5 * sin(uTime * (1.6 + seed * 2.4) + phase * 37.0);
+    if (uSeasonMode < 0.5) {
+      vColor = mix(vec3(1.0, 0.82, 0.92), vec3(1.0, 0.95, 0.84), fract(seed * 9.1));
+    } else if (uSeasonMode < 1.5) {
+      vColor = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.96, 0.78), fract(seed * 5.7));
+    } else if (uSeasonMode < 2.5) {
+      vColor = mix(vec3(1.0, 0.72, 0.34), vec3(1.0, 0.88, 0.54), fract(seed * 6.3));
+    } else {
+      vColor = mix(vec3(0.84, 0.94, 1.0), vec3(1.0, 1.0, 1.0), fract(seed * 8.1));
+    }
+    vAlpha = lifeAlpha * twinkle * mix(0.46, 0.72, uNightFactor);
     vShape = 0.0;
   } else {
-    float fallRate = 0.14 + seed * 0.09;
-    float life = fract(uTime * fallRate + phase);
-    lifeAlpha = smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.76, 1.0, life));
+    // Summer has NO falling leaves (clean sunlit sky!)
+    if (uSeasonMode > 0.5 && uSeasonMode < 1.5) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
 
-    vec3 origin = kind < 1.5 ? vec3(-3.15, 3.65, -1.55) : vec3(3.05, 3.55, -1.65);
-    float ang = phase * 6.2831853;
-    float swirl = sin(uTime * (1.25 + seed * 0.9) + phase * 23.0) * 0.55;
-    float drift = life * 3.4;
-    float y = origin.y - life * 3.9 + abs(sin(life * 9.4 + phase * 6.0)) * 0.14 * smoothstep(0.7, 1.0, life);
-    // Soft resting clamp on sandstone tableTopY
-    y = max(uTableTopY + 0.04, y);
+    bool isWinter = uSeasonMode > 2.5;
+    bool isAutumn = uSeasonMode > 1.5 && uSeasonMode <= 2.5;
+
+    float fallRate = isWinter ? (0.09 + seed * 0.06) : (0.11 + seed * 0.07);
+    float life = fract(uTime * fallRate + phase);
+    lifeAlpha = smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.76, 1.0, life));
+
+    // Frame the scenic edges so central puzzle blocks & UI stay crisp and unobstructed
+    float side = kind < 1.5 ? -1.0 : 1.0;
+    vec3 origin = vec3(side * (isWinter ? 3.2 : 4.2), isWinter ? 5.2 : 4.1, -1.6 + (fract(seed * 3.1) - 0.5) * 2.2);
+    float spreadX = isWinter ? 2.8 : 1.6;
+    float sway = sin(uTime * (isWinter ? 0.85 : 1.15) + phase * 23.0) * (isWinter ? 0.65 : 0.48);
+    float drift = life * (isWinter ? 1.4 : 2.6);
+    float y = origin.y - life * (isWinter ? 5.6 : 4.3);
+    y = max(uTableTopY + 0.05, y);
+
     worldCenter = vec3(
-      origin.x + cos(ang) * rad * 1.15 + uCloudWindDir.x * drift + swirl,
+      origin.x + (fract(seed * 7.1) - 0.5) * spreadX + uCloudWindDir.x * drift * side * -0.45 + sway,
       y,
-      origin.z + sin(ang) * rad * 0.8 + uCloudWindDir.z * drift * 0.5 + cos(uTime * 1.1 + phase * 17.0) * 0.35
+      origin.z + cos(uTime * 0.9 + phase * 17.0) * 0.45 + (fract(phase * 5.3) - 0.5) * 2.4
     );
-    size = mix(0.11, 0.18, fract(seed * 9.7));
-    rot = uTime * (1.3 + seed * 2.0) + phase * 12.0;
-    widthSquash = 0.42 + 0.58 * abs(cos(uTime * (1.8 + seed * 1.8) + phase * 9.0));
-    vColor = kind < 1.5
-      ? mix(vec3(0.14, 0.50, 0.21), vec3(0.28, 0.68, 0.30), fract(seed * 11.3))
-      : mix(vec3(0.86, 0.34, 0.28), vec3(0.96, 0.58, 0.46), fract(seed * 15.7));
-    vAlpha = lifeAlpha * 0.88;
-    vShape = 2.0;
+
+    if (isWinter) {
+      size = mix(0.075, 0.14, fract(seed * 9.7));
+      rot = uTime * (0.4 + seed * 0.8) + phase * 12.0;
+      widthSquash = 1.0;
+      vColor = mix(vec3(0.86, 0.94, 1.0), vec3(1.0, 1.0, 1.0), fract(seed * 11.3));
+      vAlpha = lifeAlpha * 0.78;
+      vShape = 3.0;
+    } else if (isAutumn) {
+      // Warm amber, orange, golden yellow, and crimson maple leaves
+      size = mix(0.11, 0.175, fract(seed * 9.7));
+      rot = uTime * (1.2 + seed * 1.8) + phase * 12.0;
+      widthSquash = 0.45 + 0.55 * abs(cos(uTime * (1.6 + seed * 1.5) + phase * 9.0));
+      float h = fract(seed * 13.7);
+      vColor = h < 0.34
+        ? vec3(0.92, 0.6, 0.17)
+        : (h < 0.68 ? vec3(0.86, 0.34, 0.15) : vec3(0.75, 0.2, 0.16));
+      vAlpha = lifeAlpha * 0.78;
+      vShape = 2.0;
+    } else {
+      // Spring: delicate blush-pink & cream sakura petals
+      size = mix(0.09, 0.15, fract(seed * 9.7));
+      rot = uTime * (1.0 + seed * 1.6) + phase * 12.0;
+      widthSquash = 0.48 + 0.52 * abs(cos(uTime * (1.4 + seed * 1.4) + phase * 9.0));
+      vColor = mix(vec3(0.96, 0.68, 0.81), vec3(1.0, 0.9, 0.95), fract(seed * 15.7));
+      vAlpha = lifeAlpha * 0.74;
+      vShape = 2.0;
+    }
   }
 
   vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -239,6 +283,9 @@ void main() {
   if (vShape < 1.0) {
     mask = sdfSoftCircle(vQuadUv);
     col = mix(col, col * 1.25 + vec3(0.12, 0.09, 0.04), smoothstep(0.28, 0.0, length(vQuadUv)));
+  } else if (vShape > 2.5) {
+    // Soft delicate crystalline snowflake
+    mask = clamp(sdfFourPointStar(vQuadUv) * 0.72 + sdfSoftCircle(vQuadUv) * 0.65, 0.0, 1.0);
   } else {
     vec2 petal = sdfPetal(vQuadUv);
     mask = petal.x;
@@ -487,6 +534,9 @@ export function createGPUParticleSystem(
     uAerialScale: atmosphere.uniforms.uAerialScale,
   };
 
+  const seasonModeUniform = { value: 0.0 };
+  const nightFactorUniform = { value: 0.0 };
+
   const makeAmbientMat = (additive: boolean, direct: boolean) =>
     new THREE.ShaderMaterial({
       vertexShader: AMBIENT_ANALYTICAL_VERTEX,
@@ -500,6 +550,8 @@ export function createGPUParticleSystem(
         uTableTopY: tableTopUniform,
         uCloudWindDir: atmosphere.uniforms.uCloudWindDir,
         uPassMode: { value: additive ? 1.0 : 0.0 },
+        uSeasonMode: seasonModeUniform,
+        uNightFactor: nightFactorUniform,
         uSoftDepthRange: { value: additive ? 0.85 : 0.5 },
         ...sharedAtmoUniforms,
       },
@@ -840,6 +892,14 @@ export function createGPUParticleSystem(
     tableTopUniform.value = y;
   };
 
+  const setSeasonMood = (seasonIndex: number, nightFactor: number) => {
+    seasonModeUniform.value = seasonIndex;
+    nightFactorUniform.value = nightFactor;
+    const hasFallingParticles = seasonIndex !== 1;
+    ambientNormalMesh.visible = hasFallingParticles;
+    directAmbientNormal.visible = hasFallingParticles;
+  };
+
   const dispose = () => {
     ambientGeo.dispose();
     burstGeo.dispose();
@@ -863,6 +923,7 @@ export function createGPUParticleSystem(
     emitVictoryBurst,
     emitHeavySparks,
     setTableTopY,
+    setSeasonMood,
     dispose,
   };
 }
