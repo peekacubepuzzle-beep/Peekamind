@@ -2,6 +2,8 @@ import { levelToDifficulty } from '../../core/catalog';
 import { createSeededRng, hashString, shuffleWithRng } from '../../core/rng';
 import { LocaleCode, PuzzleInstance } from '../../core/types';
 
+import { deductionCount, makeDeduction } from './detectiveVariants';
+
 interface MysteryCase {
   titleEn: string;
   titleId: string;
@@ -14,6 +16,8 @@ interface MysteryCase {
   answerIndex: number;
   explanationEn: string;
   explanationId: string;
+  deductionEn: [string, string, string];
+  deductionId: [string, string, string];
   insufficient?: boolean;
 }
 
@@ -38,6 +42,8 @@ const CASES: MysteryCase[] = [
     answerIndex: 0,
     explanationEn: 'Bibi clearly stated she placed the berry tart in the fridge.',
     explanationId: 'Bibi langsung menjelaskan bahwa ia menaruh tart di dalam kulkas.',
+    deductionEn: ['Piko confirms the tart was still intact at 2:00 PM. That tells us its earlier condition, not its current location.', 'Momo describes watering the garden. There is no statement that the tart was moved to the garden or to the train.', 'Bibi describes a direct action: moving the tart somewhere cold. Her testimony identifies its location.'],
+    deductionId: ['Piko memastikan tart masih utuh pukul 14.00. Ini menjelaskan keadaan sebelumnya, bukan lokasinya sekarang.', 'Momo mengatakan ia menyiram taman. Tidak ada keterangan bahwa tart dibawa ke taman atau kereta.', 'Bibi menjelaskan tindakan langsung: memindahkan tart ke tempat dingin. Kesaksiannya menentukan lokasi tart.'],
   },
   {
     titleEn: 'Who Arrived First?',
@@ -59,6 +65,8 @@ const CASES: MysteryCase[] = [
     answerIndex: 0,
     explanationEn: 'Piko opened the gate first, then Nilo arrived, then Lumi.',
     explanationId: 'Urutannya adalah Piko → Nilo → Lumi.',
+    deductionEn: ['Lumi arrived after Nilo, so Nilo must be earlier than Lumi.', 'Nilo says Piko was already there when he entered. That places Piko before Nilo.', 'Piko also opened the gate before anyone else. Both statements agree on the order: Piko → Nilo → Lumi.'],
+    deductionId: ['Lumi tiba setelah Nilo, sehingga Nilo harus lebih awal daripada Lumi.', 'Nilo mengatakan Piko sudah ada saat ia masuk. Artinya Piko lebih awal daripada Nilo.', 'Piko juga membuka gerbang sebelum siapa pun datang. Kedua kesaksian konsisten dengan urutan Piko → Nilo → Lumi.'],
   },
   {
     titleEn: 'The Locked Blue Box',
@@ -80,6 +88,8 @@ const CASES: MysteryCase[] = [
     answerIndex: 0,
     explanationEn: 'Since the key is in the shed or café, and not in the café, it must be in the shed.',
     explanationId: 'Hanya ada dua kemungkinan dan kafe sudah disingkirkan, jadi kunci ada di gudang.',
+    deductionEn: ['Momo limits the key to two locations: the shed or the café.', 'Nilo checked the café and found no key, so that possibility is eliminated.', 'The star sticker tells us about the box, not the key. Of the original two possibilities, only the unsearched location remains.'],
+    deductionId: ['Momo membatasi lokasi kunci menjadi dua: gudang atau kafe.', 'Nilo sudah memeriksa kafe dan tidak menemukan kunci, sehingga kemungkinan kafe gugur.', 'Stiker bintang menjelaskan kotaknya, bukan lokasi kunci. Dari dua kemungkinan awal, hanya tempat yang belum disingkirkan yang tersisa.'],
   },
   {
     titleEn: 'The Mystery Raindrop',
@@ -101,6 +111,8 @@ const CASES: MysteryCase[] = [
     answerIndex: 3,
     explanationEn: 'Owning a watering can is not proof. Without direct evidence, there is not enough info.',
     explanationId: 'Memiliki penyiram bukan bukti. Tanpa bukti langsung, jawabannya belum cukup informasi.',
+    deductionEn: ['The wet floor is a fact, but it does not identify what made the water spill.', 'Momo owns a watering can. Ownership does not prove that Momo used it near the bench.', 'No one witnessed the cause. Neither rain, a burst pipe, nor a spill is established by the evidence.'],
+    deductionId: ['Lantai basah adalah fakta, tetapi tidak menunjukkan dari mana air berasal.', 'Momo memiliki penyiram. Memiliki benda itu tidak membuktikan bahwa Momo menggunakannya di dekat bangku.', 'Tidak ada orang yang menyaksikan penyebabnya. Bukti tidak cukup untuk memastikan hujan, pipa bocor, maupun tumpahan air.'],
     insufficient: true,
   },
   {
@@ -123,6 +135,8 @@ const CASES: MysteryCase[] = [
     answerIndex: 0,
     explanationEn: 'Bibi > Piko > Momo, so Bibi has the tallest sunflower.',
     explanationId: 'Urutannya Bibi > Piko > Momo, jadi bunga Bibi paling tinggi.',
+    deductionEn: ['Piko says his flower is taller than Momo’s: Piko > Momo.', 'Bibi says her flower is taller than Piko’s: Bibi > Piko.', 'Combine both comparisons: Bibi > Piko > Momo. Bright yellow describes color, not height.'],
+    deductionId: ['Piko menyatakan bunganya lebih tinggi daripada Momo: Piko > Momo.', 'Bibi menyatakan bunganya lebih tinggi daripada Piko: Bibi > Piko.', 'Gabungkan kedua perbandingan: Bibi > Piko > Momo. Warna kuning cerah tidak menentukan tinggi bunga.'],
   },
   {
     titleEn: 'The Quiet Lantern',
@@ -144,24 +158,33 @@ const CASES: MysteryCase[] = [
     answerIndex: 0,
     explanationEn: 'Because no wind could enter the closed porch, the lantern must have been switched off.',
     explanationId: 'Karena tidak ada angin yang masuk, pasti lentera dimatikan lewat sakelar.',
+    deductionEn: ['Nilo states exactly two ways the lantern can go out: wind or the switch.', 'Lumi reports no wind inside the porch. Piko confirms its window stayed shut.', 'Eliminate wind using those two statements. Only the other stated mechanism remains possible.'],
+    deductionId: ['Nilo menyatakan hanya ada dua cara lentera padam: angin atau sakelar.', 'Lumi memastikan tidak ada angin di beranda. Piko menguatkannya dengan menyatakan jendela tetap tertutup rapat.', 'Singkirkan kemungkinan angin berdasarkan dua kesaksian itu. Hanya mekanisme lain yang disebut Nilo yang masih mungkin.'],
   },
 ];
+
+export const detectiveCount = CASES.length + deductionCount;
 
 export function generateLittleDetective(
   levelNumber: number,
   locale: LocaleCode = 'en-US',
   customSeed?: number,
+  caseIndex?: number,
 ): PuzzleInstance {
   const seed = customSeed ?? hashString(`little_detective:${levelNumber}`);
   const rng = createSeededRng(seed);
   const difficulty = levelToDifficulty(Math.min(30, Math.max(1, levelNumber)));
   const isId = locale === 'id-ID';
 
-  // Pick one of our clean logical case templates and vary speaker color/order deterministically
-  const template = CASES[(levelNumber - 1 + (customSeed ? 1 : 0)) % CASES.length];
-  const clues = isId ? template.cluesId : template.cluesEn;
-  const opts = isId ? template.optionsId : template.optionsEn;
-  const correctLabel = opts[template.answerIndex];
+  // Unversioned saves keep the original mapping for unfinished cases.
+  const index = caseIndex ?? (levelNumber - 1 + (customSeed ? 1 : 0)) % CASES.length;
+  const template = CASES[index];
+  const extra = index >= CASES.length ? makeDeduction(index - CASES.length, locale) : undefined;
+  const clues = extra?.clues ?? (isId ? template.cluesId : template.cluesEn);
+  const opts = extra?.options ?? (isId ? template.optionsId : template.optionsEn);
+  const title = extra?.title ?? (isId ? template.titleId : template.titleEn);
+  const question = extra?.question ?? (isId ? template.questionId : template.questionEn);
+  const answerIndex = extra?.answer ?? template.answerIndex;
   const positions = [
     { x: -2.2, z: -0.6 },
     { x: 0, z: -1.1 },
@@ -176,12 +199,14 @@ export function generateLittleDetective(
     z: positions[i % 3].z,
   }));
 
+  const palette = ['#8E74F2', '#38C693', '#F4B92E', '#F27158'];
   const shuffledOpts = shuffleWithRng(rng, opts.map((label, idx) => ({
     id: `opt_${idx}`,
     label,
-    color: ['#8E74F2', '#38C693', '#F4B92E', '#F27158'][idx % 4],
+    color: palette[idx % 4],
     shape: 'sphere' as const,
   })));
+  if (caseIndex !== undefined) shuffledOpts.forEach((opt, i) => { opt.color = palette[i]; });
 
   return {
     id: `little_detective:${levelNumber}:${seed}`,
@@ -189,29 +214,23 @@ export function generateLittleDetective(
     levelNumber,
     seed,
     difficulty,
-    title: isId ? `${template.titleId} #${levelNumber}` : `${template.titleEn} #${levelNumber}`,
-    prompt: isId ? template.questionId : template.questionEn,
+    title: `${title} #${levelNumber}`,
+    prompt: question,
     interaction: 'multiple_choice',
     choices: shuffledOpts,
-    correctAnswer: `opt_${template.answerIndex}`,
+    correctAnswer: `opt_${answerIndex}`,
     hints: isId
       ? [
-          `Baca ketiga kesaksian dan bedakan fakta dengan dugaan.`,
-          `Fokus pada petunjuk dari ${clues[0].speaker} dan ${clues[1].speaker}.`,
-          template.insufficient
-            ? `Tanyakan: apakah ada bukti langsung yang membuktikan satu penyebab pasti?`
-            : `Gabungkan fakta untuk menyingkirkan opsi yang mustahil.`,
-          `Kesimpulan yang paling terbukti: "${correctLabel}".`,
+          `Baca ketiga kesaksian dan bedakan fakta yang diamati dari dugaan.`,
+          `Perhatikan waktu, tempat, serta siapa yang benar-benar melihat kejadian. Bandingkan kesaksian yang saling berkaitan.`,
+          `Sebelum memilih, uji apakah setiap kesimpulan didukung oleh bukti dan apakah ada informasi yang masih kurang.`,
         ]
       : [
-          `Read all three statements and separate proven facts from guesses.`,
-          `Compare what ${clues[0].speaker} and ${clues[1].speaker} actually observed.`,
-          template.insufficient
-            ? `Ask yourself: does any clue directly prove a single cause?`
-            : `Combine the facts to eliminate impossible answers.`,
-          `The proven conclusion is: "${correctLabel}".`,
+          `Read all three statements and separate observed facts from guesses.`,
+          `Compare times, places and who actually witnessed the event. Connect relevant statements.`,
+          `Before choosing, test whether each conclusion is supported by evidence and whether information is missing.`,
         ],
-    explanation: isId ? template.explanationId : template.explanationEn,
+    explanation: extra?.explanation ?? (isId ? template.explanationId : template.explanationEn),
     visualSteps: clues.map((c) => `${c.speaker}: "${c.statement}"`),
     scoringRule: {
       basePoints: 115 + levelNumber * 5,
@@ -220,10 +239,12 @@ export function generateLittleDetective(
     },
     payload: {
       kind: 'little_detective',
-      detectiveCaseTitle: isId ? template.titleId : template.titleEn,
+      detectiveCaseTitle: title,
+      detectiveFamily: extra?.family ?? ['testimony','order','elimination','insufficient','order','elimination'][index],
       detectiveEvidence: evidence,
-      detectiveQuestion: isId ? template.questionId : template.questionEn,
-      insufficientInfoAllowed: Boolean(template.insufficient),
+      detectiveQuestion: question,
+      insufficientInfoAllowed: Boolean(template?.insufficient),
+      detectiveDeduction: extra?.steps ?? (isId ? template.deductionId : template.deductionEn),
     },
   };
 }

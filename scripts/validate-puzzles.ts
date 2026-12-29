@@ -28,7 +28,7 @@ for (const locale of ['en-US', 'id-ID'] as const) {
       seenIds.add(uniqueKey);
 
       assert(Boolean(p.title && p.prompt && p.explanation), `Missing text in ${uniqueKey}`);
-      assert(p.hints.length === 4 && p.hints.every((h) => h.length > 0), `Invalid 4-tier hints in ${uniqueKey}`);
+      assert(p.hints.length === 3 && p.hints.every((h) => h.length > 0), `Invalid 3-tier hints in ${uniqueKey}`);
       assert(p.choices.length >= 2, `Too few choices in ${uniqueKey}`);
 
       // Verify correct answer actually evaluates as correct!

@@ -1,5 +1,6 @@
-import { WORLDS } from '../core/catalog';
-import { getDailySeed, getTodayDateKey, hashString } from '../core/rng';
+import { WORLDS, WORLD_BY_ID, DIFFICULTY_TIERS } from '../core/catalog';
+import { puzzleLives, type PuzzleLifeRecord, type PuzzleLifeStore } from '../core/puzzleLives';
+import { createSeededRng, getDailySeed, getTodayDateKey, hashString, shuffleWithRng } from '../core/rng';
 import { EvaluationResult, LocaleCode, PuzzleInstance, PuzzleModeId, SaveDataV1 } from '../core/types';
 import { generateBalanceMaster } from './engines/balanceMaster';
 import { generateCubeFactory } from './engines/cubeFactory';
@@ -54,8 +55,8 @@ export function generateDailyPuzzle(locale: LocaleCode = 'en-US', dateKey = getT
 }
 
 export function generateMixedChallenge(locale: LocaleCode = 'en-US', seed = hashString(`mix-${Date.now()}`)): PuzzleInstance[] {
-  return [0, 3, 5, 7, 9].map((idx, i) =>
-    generatePuzzle(WORLDS[(idx + (seed % 3)) % WORLDS.length].id, 4 + i * 4, locale, seed + i * 997),
+  return shuffleWithRng(createSeededRng(seed), WORLDS).slice(0,5).map((world, i) =>
+    generatePuzzle(world.id, 4 + i * 4, locale, seed + i * 997),
   );
 }
 
@@ -98,19 +99,50 @@ export function evaluateAnswer(puzzle: PuzzleInstance, rawAnswer: string, locale
   };
 }
 
+export type PuzzleAttemptResult =
+  | { status: 'blocked'; life: PuzzleLifeRecord }
+  | { status: 'evaluated'; evaluation: EvaluationResult; life: PuzzleLifeRecord; attempts: number };
+
+/**
+ * Shared submission gate for every play style and interaction. Exhausted
+ * puzzles are rejected before the answer is evaluated, even if it is correct.
+ * Wrong answers are persisted synchronously before any visual/audio feedback.
+ */
+export function submitPuzzleAttempt(
+  puzzle: PuzzleInstance,
+  rawAnswer: string,
+  locale: LocaleCode,
+  store: PuzzleLifeStore = puzzleLives,
+): PuzzleAttemptResult {
+  const before = store.get(puzzle.id);
+  if (before.lives === 0) return { status: 'blocked', life: before };
+
+  const evaluation = evaluateAnswer(puzzle, rawAnswer, locale);
+  return {
+    status: 'evaluated',
+    evaluation,
+    life: evaluation.correct ? before : store.lose(puzzle.id),
+    attempts: before.wrongAttempts + 1,
+  };
+}
+
 /**
  * Adaptive difficulty recommendation based gently on recent player accuracy.
  * Never punishes or locks players out.
  */
 export function getAdaptiveLevelRecommendation(save: SaveDataV1, mode: PuzzleModeId): number {
-  let highest = 0;
-  for (const key of Object.keys(save.levelProgress)) {
-    if (key.startsWith(`${mode}:`)) {
-      const n = Number(key.split(':')[1]);
-      if (n > highest && n <= CAMPAIGN_LEVELS_PER_MODE) highest = n;
-    }
+  const recent = save.history.filter(h => h.mode === mode).slice(0, 6);
+  if (!recent.length) {
+    const skill = save.skillStats[WORLD_BY_ID[mode].skill];
+    return skill.solved >= 4 && skill.recentAccuracy >= 85 ? 6 : 1;
   }
-  return Math.min(CAMPAIGN_LEVELS_PER_MODE, highest + 1);
+  // The actual tiers vary with the rotation. Anchor the next choice to
+  // several results so that one unusually difficult card cannot set the pace.
+  const mean = recent.reduce((sum,h) => sum + Math.max(0, DIFFICULTY_TIERS.indexOf(h.difficulty)), 0) / recent.length;
+  const perfect = recent.slice(0,3).filter(h => h.attempts === 1 && !h.hintsUsed && h.stars === 3);
+  const struggled = recent.slice(0,2).filter(h => h.attempts >= 3 || h.hintsUsed >= 2 || h.stars === 1);
+  const step = perfect.length === 3 ? 1 : struggled.length === 2 ? -1 : 0;
+  return 1 + 5 * Math.min(5, Math.max(0, Math.round(mean) + step));
 }
 
 export function calculateStarsAndScore(
@@ -119,6 +151,7 @@ export function calculateStarsAndScore(
   hintsUsed: number,
   elapsedSec: number,
   showTimer: boolean,
+  answerUnlocked = false,
 ): { score: number; stars: number } {
   const { basePoints, hintPenalty, timeBonusMax } = puzzle.scoringRule;
   const attemptPenalty = Math.max(0, attempts - 1) * 15;
@@ -129,7 +162,7 @@ export function calculateStarsAndScore(
   const rawScore = Math.max(40, basePoints - hintsUsed * hintPenalty - attemptPenalty + timeBonus);
 
   let stars = 3;
-  if (hintsUsed >= 3 || attempts >= 4) stars = 1;
+  if (answerUnlocked || hintsUsed >= 3 || attempts >= 4) stars = 1;
   else if (hintsUsed >= 1 || attempts >= 2) stars = 2;
 
   return { score: rawScore, stars };

@@ -39,11 +39,10 @@ export function generateSmartDelivery(
 
   // Guarantee a single unique shortest route so there is never a tie ambiguity
   routes.sort((a, b) => a.cost - b.cost);
-  if (routes[0].cost === routes[1].cost) {
-    routes[0].cost = Math.max(2, routes[0].cost - 1);
-  }
+  const tied = routes[0].cost === routes[1].cost;
+  if (tied) routes[0].cost -= 1;
   const best = routes[0];
-  const unit = metric === 'distance' ? 'km' : (isId ? 'mnt' : 'min');
+  const unit = metric === 'distance' ? 'km' : (isId ? 'menit' : 'min');
 
   const edges: RouteEdge[] = [
     { from: 'D', to: 'A', distance: edgeD_A, minutes: edgeD_A },
@@ -54,6 +53,14 @@ export function generateSmartDelivery(
     { from: 'C', to: 'E', distance: edgeC_E, minutes: edgeC_E },
     { from: 'B', to: 'E', distance: edgeB_E, minutes: edgeB_E },
   ];
+
+  // Match the physical road network to the tie-broken choice. The middle
+  // (or terminal direct) edge is exclusive to that offered route.
+  if (tied) {
+    const ids = best.id.split('-');
+    const edge = edges.find(e => e.from === ids[1] && e.to === ids[2]);
+    if (edge) { edge.distance -= 1; edge.minutes -= 1; }
+  }
 
   const choices = shuffleWithRng(rng, routes).map((r) => ({
     id: r.id,
@@ -84,16 +91,14 @@ export function generateSmartDelivery(
     correctAnswer: best.id,
     hints: isId
       ? [
-          `Jumlahkan angka tiap ruas jalan pada setiap pilihan rute.`,
-          `Periksa apakah jalur lewat Pasar lebih efisien daripada jalur langsung.`,
-          `Bandingkan dua rute terpendek: ${routes[0].cost} vs ${routes[1].cost} ${unit}.`,
-          `Rute terbaik adalah ${best.labelId} (${best.cost} ${unit}).`,
+          `Perhatikan satuan biaya pada setiap ruas jalan, serta titik awal dan tujuan.`,
+          `Catat setiap ruas jalan yang dilalui suatu rute dan jumlahkan biayanya secara terpisah.`,
+          `Bandingkan jumlah biaya semua rute yang memenuhi syarat. Pastikan tidak ada ruas yang terlewat.`,
         ]
       : [
-          `Add the road segments together along each candidate route.`,
-          `Check whether going through Market beats the direct upper/lower road.`,
-          `Compare the top two routes: ${routes[0].cost} vs ${routes[1].cost} ${unit}.`,
-          `Best route is ${best.label} (${best.cost} ${unit}).`,
+          `Check the cost unit of each road segment, the starting point and the destination.`,
+          `Trace the segments along each candidate route and total their costs separately.`,
+          `Compare the totals for all eligible routes. Make sure no road segment is omitted.`,
         ],
     explanation: isId
       ? `Rute ${best.labelId} hanya membutuhkan ${best.cost} ${unit} — paling hemat dibanding semua alternatif.`

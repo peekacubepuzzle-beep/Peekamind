@@ -1,14 +1,23 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { Pointer } from 'lucide-react';
+import type { CompanionCue } from '../core/companionAdventure';
+import { COMPANIONS } from '../core/catalog';
+import { matchesTutorialFocus, type TutorialFocus } from '../core/sceneTutorial';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WORLD_BY_ID } from '../core/catalog';
-import { AttemptSimulation, CompanionId, CosmeticId, ExpressionType, PuzzleInstance } from '../core/types';
+import { AttemptSimulation, CompanionId, CosmeticId, ExpressionType, LocaleCode, PuzzleInstance } from '../core/types';
 import { AtmosphereSystem, createAtmosphereSystem, createDistantIslands } from './atmosphere';
 import { createVolumetricCloudSystem, VolumetricCloudSystem } from './volumetricClouds';
 import { createGPUParticleSystem, GPUParticleSystem } from './gpuParticles';
 import { createMotionBlurSystem, MotionBlurSystem } from './motionBlur';
 import { detectSoftwareGl, resolveRenderProfile } from './deviceTier';
 import { updateCompanion } from './characters';
+import { canDrag, canDrop, type SceneAction, type SceneDraft } from '../core/sceneInteraction';
+import { SceneTargetPicker } from './scenePieces';
+import { AdaptiveDpr, FramePacer } from './frameBudget';
+import { ScenePointerGesture } from './pointerGesture';
+import { disposeSceneBuild } from './sceneResources';
 import { buildPuzzleDiorama, buildTitleDiorama, SceneBuildContext } from './dioramaBuilder';
 
 const CAM_FOV_DEG = 40;
@@ -26,9 +35,10 @@ function computeResponsiveCamera(
   const baseX = mode === 'title' ? 0 : 0.25;
 
   // Ensure the full puzzle span (e.g., Balance Master pans ±3.0, Smart Delivery ±3.0) fits cleanly horizontally on mobile
-  const halfSpan = puzzleMode === 'balance_master' ? 3.55 : puzzleMode === 'puzzle_train' ? 3.8 : 3.4;
+  const edgeActions = puzzleMode === 'happy_market' || puzzleMode === 'shape_mystery';
+  const halfSpan = puzzleMode === 'balance_master' ? 3.55 : puzzleMode === 'puzzle_train' ? 3.8 : edgeActions ? 3.65 : 3.4;
   const minDistForWidth = halfSpan / (TAN_HALF_FOV * safeAspect);
-  const z = isPortrait ? THREE.MathUtils.clamp(Math.max(baseZ, minDistForWidth), baseZ, 22.5) : baseZ;
+  const z = isPortrait ? THREE.MathUtils.clamp(Math.max(baseZ, minDistForWidth), baseZ, edgeActions ? 26 : 22.5) : baseZ;
   const y = isPortrait ? baseY + (z - baseZ) * 0.26 : baseY;
   // Look slightly lower on portrait so the 3D toy sits cleanly above the bottom answer dock
   const targetY = isPortrait ? 0.05 : 0.55;
@@ -60,6 +70,16 @@ interface PeekamindStageProps {
   confettiSignal: number;
   cameraResetSignal: number;
   attemptSim: AttemptSimulation | null;
+  companionCue?: CompanionCue | null;
+  companionSpeech?: CompanionCue | null;
+  locale: LocaleCode;
+  sceneDraft: SceneDraft;
+  inputLocked: boolean;
+  quiet?: boolean;
+  tutorialFocus?: TutorialFocus;
+  tutorialActive?: boolean;
+  sceneVisit?: number;
+  onSceneAction: (action: SceneAction) => void;
 }
 
 export const PeekamindStage: React.FC<PeekamindStageProps> = ({
@@ -75,8 +95,28 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
   confettiSignal,
   cameraResetSignal,
   attemptSim,
+  companionCue,
+  companionSpeech,
+  locale,
+  sceneDraft,
+  inputLocked,
+  quiet = false,
+  tutorialFocus,
+  tutorialActive = false,
+  sceneVisit = 0,
+  onSceneAction,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const companionSpeechRef = useRef<HTMLDivElement | null>(null);
+  const tutorialMarkerRef = useRef<HTMLDivElement | null>(null);
+  const tutorialFocusRef = useRef(tutorialFocus);
+  tutorialFocusRef.current = tutorialFocus;
+  const dragGhostRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef({ puzzle, inputLocked, onSceneAction, tutorialActive, sceneVisit });
+  const quietRef = useRef(quiet);
+  const cancelPointerRef = useRef<(() => void) | null>(null);
+  inputRef.current = { puzzle, inputLocked, onSceneAction, tutorialActive, sceneVisit };
+  quietRef.current = quiet;
   const sceneRef = useRef<THREE.Scene | null>(null);
   const atmosphereRef = useRef<AtmosphereSystem | null>(null);
   const cloudSystemRef = useRef<VolumetricCloudSystem | null>(null);
@@ -248,13 +288,183 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     // Apply unified Atmospheric Scattering (lightweight precomputed uniforms) across initial scene meshes
     atmosphere.applyToScene(scene);
 
-    // Pointer tracking for companion eyes
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      pointerRef.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerRef.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    // Motion uses cheap pointer coordinates; ray/box checks run only on a
+    // press or a deliberate drop, never on hover or inside the render loop.
+    const canvas = renderer.domElement;
+    let canvasRect = canvas.getBoundingClientRect();
+    const raycaster = new THREE.Raycaster();
+    const rayNdc = new THREE.Vector2();
+    const picker = new SceneTargetPicker();
+    const gesture = new ScenePointerGesture<SceneAction>();
+    let dragSource: SceneAction | null = null;
+    let pointerPractice = false, pointerVisit = 0;
+    // No raycast, new mesh, GPU texture or React update in the tutorial
+    // loop. Resolve the target list only when the step or scene changes.
+    let markerFocus: TutorialFocus | undefined;
+    let markerBuild: SceneBuildContext | null = null;
+    let markerTargets: THREE.Object3D[] = [];
+    const markerPoint = new THREE.Vector3();
+    const speechPoint = new THREE.Vector3();
+    let speechX = -1, speechY = -1, speechTail = -1;
+    let lastBubble: HTMLDivElement | null = null;
+    const updateCompanionBubble = () => {
+      const bubble = companionSpeechRef.current;
+      if (!bubble) { lastBubble=null; return; }
+      const guide = buildRef.current?.companionActivity?.rig;
+      if (!guide) { bubble.style.visibility='hidden'; return; }
+      // Only a single projection while a timed dialogue is on screen.
+      guide.bodyGroup.getWorldPosition(speechPoint); speechPoint.y+=.66;
+      speechPoint.project(camera);
+      if (speechPoint.z < -1 || speechPoint.z > 1 || Math.abs(speechPoint.x)>1.08 || Math.abs(speechPoint.y)>1.05) {
+        bubble.style.visibility='hidden'; return;
+      }
+      const w=canvasRect.width, h=canvasRect.height;
+      const anchor=(speechPoint.x+1)*w*.5;
+      const width=Math.min(196,w*.56);
+      const left=Math.round(Math.max(8,Math.min(w-width-8,anchor-width*.5)));
+      // Reserve the existing life/hint and question controls. The message is
+      // pointer-transparent and vanishes automatically, rather than a modal.
+      const y=Math.round(Math.max(h*(w<h ? .34 : .26),Math.min(h*.70,(1-speechPoint.y)*h*.5-5)));
+      const tail=Math.round(Math.max(16,Math.min(width-16,anchor-left)));
+      if(lastBubble!==bubble){speechX=speechY=speechTail=-1;lastBubble=bubble;}
+      if(bubble.style.visibility!=='visible')bubble.style.visibility='visible';
+      if(left!==speechX||y!==speechY){bubble.style.transform=`translate3d(${left}px,${y}px,0) translateY(-100%)`;speechX=left;speechY=y;}
+      if(tail!==speechTail){bubble.style.setProperty('--companion-tail',`${tail}px`);speechTail=tail;}
     };
+    let markerX = -1, markerY = -1, markerWidth = -1;
+    const updateTutorialMarker = () => {
+      const marker = tutorialMarkerRef.current;
+      if (!marker) return;
+      const focus = tutorialFocusRef.current;
+      const build = buildRef.current;
+      if (!focus || !build || inputRef.current.inputLocked || dragSource) {
+        if (marker.style.display !== 'none') marker.style.display = 'none';
+        if ((!focus || !build) && markerFocus) { markerFocus = undefined; markerBuild = null; markerTargets.length = 0; }
+        return;
+      }
+      if (focus !== markerFocus || build !== markerBuild) {
+        markerFocus = focus;
+        markerBuild = build;
+        markerTargets = build.interactables.filter(object => {
+          const action = object.userData.sceneAction as SceneAction | undefined;
+          return !!action && matchesTutorialFocus(focus, action);
+        });
+        marker.dataset.group = String(focus.kind === 'group');
+        markerX = markerY = markerWidth = -1;
+      }
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      const w = canvasRect.width, h = canvasRect.height;
+      for (const object of markerTargets) {
+        markerPoint.setFromMatrixPosition(object.matrixWorld);
+        if (focus.kind === 'target' && focus.action.type === 'shape_turn') {
+          // The center of a plinth can be occluded by the model above it.
+          // Point to its visible front rim instead, without a second raycast.
+          const dx = camera.position.x - markerPoint.x, dz = camera.position.z - markerPoint.z;
+          const distance = Math.hypot(dx, dz) || 1;
+          const radius = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]) * .36;
+          markerPoint.x += dx / distance * radius;
+          markerPoint.z += dz / distance * radius;
+        }
+        markerPoint.project(camera);
+        if (markerPoint.z < -1 || markerPoint.z > 1 || Math.abs(markerPoint.x) > 1.12 || Math.abs(markerPoint.y) > 1.12) continue;
+        const x = canvasRect.left + ((markerPoint.x + 1) * .5) * w;
+        const y = canvasRect.top + ((1 - markerPoint.y) * .5) * h;
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      // Never point at a single option in a group, even after orbiting
+      // until only one candidate is visible. Bracket the entire visible area.
+      if (!Number.isFinite(left) || (focus.kind === 'group' && right - left < 6 && bottom - top < 6)) {
+        marker.style.display = 'none';
+        return;
+      }
+      const grouped = focus.kind === 'group';
+      const x = Math.round(Math.max(28, Math.min(w - 28, (left + right) * .5)));
+      const y = Math.round(grouped ? Math.min(h - 48, bottom + 32) : top);
+      const width = grouped ? Math.round(Math.min(w - 18, Math.max(70, right - left + 52))) : 0;
+      if (marker.style.display !== 'block') marker.style.display = 'block';
+      if (x !== markerX || y !== markerY) {
+        marker.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        markerX = x; markerY = y;
+      }
+      if (width !== markerWidth) {
+        marker.style.setProperty('--tutorial-group-width', `${width}px`);
+        markerWidth = width;
+      }
+    };
+    const canInteract = () => modeRef.current === 'puzzle' && !inputRef.current.inputLocked && Boolean(inputRef.current.puzzle);
+    const pick = (event: PointerEvent, accept?: (action: SceneAction) => boolean) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || !buildRef.current ||
+          event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return null;
+      rayNdc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(rayNdc, camera);
+      return picker.pick(raycaster.ray, buildRef.current.interactables, accept, raycaster);
+    };
+    const hideGhost = () => {
+      if (dragGhostRef.current) dragGhostRef.current.style.display = 'none';
+      canvas.style.cursor = '';
+    };
+    const endDrag = () => {
+      dragSource = null;
+      controls.enabled = true;
+      hideGhost();
+    };
+    const cancelPointer = () => { gesture.cancel(); endDrag(); };
+    cancelPointerRef.current = cancelPointer;
+    const onSceneDown = (event: PointerEvent) => {
+      if (!canInteract() || event.button !== 0) return;
+      pointerPractice = inputRef.current.tutorialActive;
+      pointerVisit = inputRef.current.sceneVisit;
+      const target = pick(event);
+      const onlyPointer = gesture.down(event.pointerId, event.clientX, event.clientY, event.pointerType, target);
+      if (!onlyPointer) { endDrag(); return; }
+      if (target && canDrag(target)) {
+        dragSource = target;
+        // A pickable piece can be dragged; dragging empty scenery still
+        // belongs to OrbitControls, including normal pinch-to-zoom.
+        controls.enabled = false;
+        canvas.setPointerCapture?.(event.pointerId);
+        canvas.style.cursor = 'grabbing';
+      }
+    };
+    const onSceneMove = (event: PointerEvent) => {
+      if (gesture.move(event.pointerId, event.clientX, event.clientY) && dragSource && canInteract()) {
+        const ghost = dragGhostRef.current;
+        const puzzle = inputRef.current.puzzle;
+        if (!ghost || !puzzle) return;
+        const source = dragSource;
+        const label = source.type === 'pick_choice'
+          ? puzzle.choices.find(c => c.id === source.id)?.label
+          : source.type === 'select_villager' ? puzzle.payload.villagers?.find(v => v.id === source.id)?.name : '';
+        ghost.textContent = label ?? '';
+        ghost.style.display = 'block';
+        ghost.style.transform = `translate3d(${event.clientX}px, ${event.clientY - 38}px, 0) translateX(-50%)`;
+      }
+    };
+    const onSceneUp = (event: PointerEvent) => {
+      const result = gesture.up(event.pointerId, event.clientX, event.clientY);
+      const source = dragSource;
+      endDrag();
+      if (!result || !canInteract() || pointerPractice !== inputRef.current.tutorialActive || pointerVisit !== inputRef.current.sceneVisit) return;
+      const { puzzle, onSceneAction: dispatch } = inputRef.current;
+      if (!puzzle) return;
+      if (result.kind === 'tap') dispatch(result.target);
+      else if (source && canDrag(source)) {
+        const target = pick(event, action => canDrop(puzzle, source, action));
+        if (target) { dispatch(source); dispatch(target); }
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (canvasRect.width <= 0 || canvasRect.height <= 0) return;
+      pointerRef.current.x = ((e.clientX - canvasRect.left) / canvasRect.width) * 2 - 1;
+      pointerRef.current.y = -((e.clientY - canvasRect.top) / canvasRect.height) * 2 + 1;
+    };
+    canvas.addEventListener('pointerdown', onSceneDown, true);
+    canvas.addEventListener('pointermove', onSceneMove, true);
+    canvas.addEventListener('pointerup', onSceneUp, true);
+    canvas.addEventListener('pointercancel', cancelPointer, true);
+    canvas.addEventListener('lostpointercapture', cancelPointer, true);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
 
     const onResize = () => {
@@ -263,6 +473,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      canvasRect = canvas.getBoundingClientRect();
       cloudSystem?.setSize(w, h, renderer.getPixelRatio());
       motionBlur?.setSize(w, h, renderer.getPixelRatio());
       const nextCam = computeResponsiveCamera(modeRef.current, w / h, puzzleModeRef.current);
@@ -289,7 +500,10 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     let elapsed = 0;
     let disposed = false;
     let tabHidden = typeof document !== 'undefined' && document.hidden;
-    const minFrameMs = profile.targetFps > 0 && profile.targetFps < 58 ? 1000 / profile.targetFps - 2 : 0;
+    const pacer = new FramePacer();
+    const governor = new AdaptiveDpr(renderer.getPixelRatio());
+    const canAdaptResolution = profile.isMobile && !isSoftwareGl && !profile.useMultiPassHdr;
+    let pendingFence: WebGLSync | null = null;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -298,17 +512,18 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
         frameId = window.setTimeout(cb, 80);
         return;
       }
+      pendingFence = sync;
       gl.flush();
       const poll = () => {
         if (disposed) {
-          gl.deleteSync(sync);
+          gl.deleteSync(sync); pendingFence = null;
           return;
         }
         const st = gl.getSyncParameter(sync, gl.SYNC_STATUS);
         if (st === gl.UNSIGNALED) {
           frameId = window.setTimeout(poll, 6);
         } else {
-          gl.deleteSync(sync);
+          gl.deleteSync(sync); pendingFence = null;
           frameId = window.setTimeout(cb, 80);
         }
       };
@@ -325,7 +540,10 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       if (isSoftwareGl) {
         afterDraw(() => tick());
       } else {
-        frameId = requestAnimationFrame(tick);
+        const delay = pacer.waitMs(performance.now());
+        if (delay > 25) {
+          frameId = window.setTimeout(() => { frameId = requestAnimationFrame(tick); }, delay - 9);
+        } else frameId = requestAnimationFrame(tick);
       }
     };
 
@@ -334,12 +552,22 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       const tNow = now ?? performance.now();
 
       // Gentle FPS cap on mobile / low-end to keep device cool & extend battery life
-      if (minFrameMs > 0 && lastRenderTime > 0 && tNow - lastRenderTime < minFrameMs) {
+      const desiredFps = quietRef.current ? 12 : profile.targetFps;
+      if (!pacer.shouldDraw(tNow, desiredFps)) {
         frameId = requestAnimationFrame(tick);
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (tNow - lastTime) / 1000));
+      const frameMs = tNow - lastTime;
+      const dt = Math.min(0.07, Math.max(0.001, frameMs / 1000));
+      if (canAdaptResolution && !quietRef.current && lastRenderTime > 0) {
+        const currentDpr = renderer.getPixelRatio();
+        const nextDpr = governor.sample(frameMs, profile.targetFps, currentDpr);
+        if (Math.abs(nextDpr - currentDpr) > .015) {
+          renderer.setPixelRatio(nextDpr);
+          shadowDirtyRef.current = true;
+        }
+      } else if (quietRef.current) governor.reset();
       lastTime = tNow;
       lastRenderTime = tNow;
       elapsed += dt;
@@ -413,6 +641,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
         for (const comp of build.companions) {
           updateCompanion(comp, dt, elapsed, pointerRef.current, reducedMotionRef.current);
         }
+        build.companionActivity?.update(dt, reducedMotionRef.current);
       }
 
       // 100% analytical GPU particle clock update (zero FBO passes, zero CPU loops)
@@ -421,7 +650,7 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       // Throttled shadow map refresh (major battery & GPU win on mobile phones)
       if (
         shadowDirtyRef.current ||
-        (!reducedMotionRef.current && elapsed - lastShadowRefreshSec >= profile.shadowRefreshIntervalSec)
+        (!reducedMotionRef.current && elapsed - lastShadowRefreshSec >= (quietRef.current ? .6 : profile.shadowRefreshIntervalSec))
       ) {
         renderer.shadowMap.needsUpdate = true;
         shadowDirtyRef.current = false;
@@ -456,14 +685,22 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
         renderer.render(scene, camera);
       }
 
+      updateTutorialMarker();
+      updateCompanionBubble();
       scheduleNext();
     };
 
     const onVisibilityChange = () => {
       tabHidden = document.hidden;
+      cancelPointer();
       if (tabHidden) {
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
+        if (pendingFence) {
+          (renderer.getContext() as WebGL2RenderingContext).deleteSync(pendingFence);
+          pendingFence = null;
+        }
+        pacer.reset(); governor.reset();
       } else if (!disposed) {
         lastTime = performance.now();
         lastRenderTime = 0;
@@ -480,8 +717,24 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      if (pendingFence) {
+        (renderer.getContext() as WebGL2RenderingContext).deleteSync(pendingFence);
+        pendingFence = null;
+      }
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerdown', onSceneDown, true);
+      canvas.removeEventListener('pointermove', onSceneMove, true);
+      canvas.removeEventListener('pointerup', onSceneUp, true);
+      canvas.removeEventListener('pointercancel', cancelPointer, true);
+      canvas.removeEventListener('lostpointercapture', cancelPointer, true);
+      cancelPointer();
+      cancelPointerRef.current = null;
+      if (buildRef.current) {
+        scene.remove(buildRef.current.group);
+        disposeSceneBuild(buildRef.current);
+        buildRef.current = null;
+      }
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       if (directParticleGroup) {
@@ -497,10 +750,18 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       atmosphereRef.current = null;
       if (distantWorldRef.current) {
         scene.remove(distantWorldRef.current);
+        const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
+        distantWorldRef.current.traverse(object => {
+          if (!(object instanceof THREE.Mesh)) return;
+          geometries.add(object.geometry);
+          for (const mat of Array.isArray(object.material) ? object.material : [object.material]) materials.add(mat);
+        });
+        geometries.forEach(geo => geo.dispose()); materials.forEach(mat => mat.dispose());
         distantWorldRef.current = null;
       }
       controls.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -511,15 +772,12 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    if (buildRef.current) {
-      scene.remove(buildRef.current.group);
-      buildRef.current = null;
-    }
-
+    cancelPointerRef.current?.();
+    const previous = buildRef.current;
     const nextBuild =
       mode === 'title' || !puzzle
         ? buildTitleDiorama(selectedCompanion, selectedCosmetic, maxAnisoRef.current)
-        : buildPuzzleDiorama(puzzle, selectedCompanion, selectedCosmetic, colorblindPatterns, maxAnisoRef.current);
+        : buildPuzzleDiorama(puzzle, selectedCompanion, selectedCosmetic, colorblindPatterns, maxAnisoRef.current, locale);
 
     nextBuild.onParticleEvent = (evt) => {
       const ps = particleSystemRef.current;
@@ -536,7 +794,12 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       }
     };
 
+    if (previous) {
+      scene.remove(previous.group);
+      disposeSceneBuild(previous, nextBuild);
+    }
     scene.add(nextBuild.group);
+    nextBuild.group.updateMatrixWorld(true);
     buildRef.current = nextBuild;
 
     // Inject the exact same global Atmospheric Scattering uniforms into newly built diorama materials
@@ -562,7 +825,23 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     }
     camResettingRef.current = true;
     lastSimSeqRef.current = 0;
-  }, [mode, puzzle?.id, selectedCompanion, selectedCosmetic, colorblindPatterns]);
+  }, [mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, colorblindPatterns, graphicsQuality, locale]);
+
+  // Draft deltas are applied on input changes only, not every frame.
+  useEffect(() => {
+    if (mode !== 'puzzle' || !buildRef.current) return;
+    for (const update of buildRef.current.draftUpdaters) update(sceneDraft);
+    shadowDirtyRef.current = true;
+  }, [sceneDraft, mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, colorblindPatterns, graphicsQuality, locale]);
+
+  useLayoutEffect(() => {
+    // A held touch from practice may never become a real gameplay submission.
+    cancelPointerRef.current?.();
+    if (!tutorialActive && tutorialMarkerRef.current) tutorialMarkerRef.current.style.display = 'none';
+  }, [tutorialActive, sceneVisit]);
+  useEffect(() => {
+    if (inputLocked) cancelPointerRef.current?.();
+  }, [inputLocked]);
 
   // Forward physical attempt simulation (wrong OR correct) to the active 3D diorama
   useEffect(() => {
@@ -581,12 +860,28 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     }
   }, [reactionSignal]);
 
+  useEffect(() => {
+    if (mode === 'puzzle' && companionCue && buildRef.current?.companionActivity) {
+      const build=buildRef.current;
+      const focus=companionCue.focus;
+      // Resolve an already-tapped public object once on the event, not per
+      // frame. The guide cannot look at hidden answers or change the object.
+      const target=focus && build.interactables.find(o=>{
+        const action=o.userData.sceneAction as SceneAction | undefined;
+        return action && action.type===focus.type && JSON.stringify(action)===JSON.stringify(focus);
+      });
+      const position=target?.getWorldPosition(new THREE.Vector3());
+      build.companionActivity?.cue(companionCue, reducedMotionRef.current,position);
+      shadowDirtyRef.current = true;
+    }
+  }, [companionCue, mode]);
+
   // Trigger GPU victory star + emerald-coral spark + confetti burst
   useEffect(() => {
     if (confettiSignal <= 0 || !particleSystemRef.current) return;
     const ps = particleSystemRef.current;
     const pivotPos = new THREE.Vector3(0, 2.1, 0);
-    const mascot = buildRef.current?.companions[0];
+    const mascot = buildRef.current?.companionActivity?.rig ?? buildRef.current?.companions[0];
     if (mascot) {
       const mPos = new THREE.Vector3();
       mascot.root.getWorldPosition(mPos);
@@ -620,6 +915,16 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
       aria-label="Interactive 3D diorama world"
       className="fixed inset-0 h-full w-full touch-none"
       style={{ background: bgGradient }}
-    />
+    >
+      <div ref={tutorialMarkerRef} aria-hidden="true" className="game-tutorial-marker" style={{ display: 'none' }}>
+        <div className="game-tutorial-bracket" />
+        <span className="game-tutorial-hand"><Pointer fill="#FFF6DD" color="#231942" strokeWidth={2.2} size={44} /></span>
+      </div>
+      {mode === 'puzzle' && companionSpeech?.text && <div ref={companionSpeechRef} role="status" aria-live="polite" className="companion-world-bubble" style={{visibility:'hidden'}}>
+        <strong style={{'--companion-color':COMPANIONS.find(c=>c.id===companionSpeech.id)?.color} as React.CSSProperties}>{COMPANIONS.find(c=>c.id===companionSpeech.id)?.name}</strong>
+        <span>{companionSpeech.text}</span>
+      </div>}
+      <div ref={dragGhostRef} aria-hidden="true" className="game-scene-drag-ghost" />
+    </div>
   );
 };

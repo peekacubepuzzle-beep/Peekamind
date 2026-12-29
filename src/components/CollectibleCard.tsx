@@ -1,6 +1,9 @@
-import React from 'react';
-import { Lock } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { WORLD_BY_ID } from '../core/catalog';
+import { t } from '../core/i18n';
 import { LocaleCode, PuzzleModeId } from '../core/types';
+import { GameLockShield } from './GameIcons';
 
 export type CardFrameTone = 'gold' | 'green' | 'red' | 'cyan' | 'purple';
 
@@ -23,6 +26,9 @@ interface CollectibleCardProps {
   onClick?: () => void;
   className?: string;
   artClassName?: string;
+  titleClassName?: string;
+  accessibleLabel?: string;
+  pressed?: boolean;
 }
 
 /**
@@ -39,12 +45,17 @@ export const CollectibleCard: React.FC<CollectibleCardProps> = ({
   onClick,
   className = '',
   artClassName = '',
+  titleClassName = '',
+  accessibleLabel,
+  pressed,
 }) => {
   return (
     <button
       type="button"
       disabled={locked && !onClick}
       onClick={onClick}
+      aria-label={accessibleLabel}
+      aria-pressed={pressed}
       className={`group relative aspect-[159/223] w-full select-none text-center transition-transform duration-150 focus:outline-none cursor-pointer disabled:cursor-not-allowed ${
         active ? 'scale-[1.03]' : ''
       } ${className}`}
@@ -61,7 +72,7 @@ export const CollectibleCard: React.FC<CollectibleCardProps> = ({
       />
 
       {/* Title centered across the frame's top colored ribbon */}
-      <span className="game-text-outline-sm pointer-events-none absolute inset-x-[16%] top-[12.5%] flex items-center justify-center text-[9.5px] sm:text-[11px] font-bold uppercase leading-none tracking-wide text-white truncate">
+      <span className={`pointer-events-none absolute inset-x-[10%] top-[9.5%] flex max-h-[15%] items-center justify-center text-center uppercase leading-none line-clamp-2 ${titleClassName || 'game-text-outline-sm text-[15px] sm:text-[16px] font-black tracking-wider text-white drop-shadow-[0_2px_2px_rgba(35,25,66,0.65)]'}`}>
         {title}
       </span>
 
@@ -79,20 +90,34 @@ export const CollectibleCard: React.FC<CollectibleCardProps> = ({
 
       {/* Optional compact subtitle near the lower interior */}
       {subtitle && (
-        <span className="pointer-events-none absolute inset-x-[16%] bottom-[13.5%] line-clamp-1 text-[9px] sm:text-[10.5px] font-extrabold text-[#49376E]">
-          {subtitle}
+        <span className="pointer-events-none absolute inset-x-[7%] bottom-[4%] flex h-[17%] items-center justify-center px-[8%] text-center font-display text-[13px] sm:text-[14px] font-black leading-tight text-[#38235E] [text-shadow:0_1px_0_#FFF8E7,0_2px_2px_rgba(255,255,255,0.9)] line-clamp-2">
+          <img
+            src="./assets/ui/ribbon_gold.png?v=3"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-fill drop-shadow-[0_2px_3px_rgba(35,25,66,0.3)]"
+          />
+          <span className="relative z-10 line-clamp-2">{subtitle}</span>
         </span>
       )}
 
       {/* Optional status pill (Active / Locked) */}
       {active && (
-        <span className="pointer-events-none absolute -top-2 -right-1 rounded-full border-2 border-[#231942] bg-[#2ED573] px-2 py-0.5 font-display text-[10px] font-bold text-white shadow">
-          {badgeText ?? 'ACTIVE'}
+        <span className="pointer-events-none absolute right-[2%] top-[1%] z-10 flex aspect-[4/1] w-[38%] items-center justify-center font-display text-[10px] font-black uppercase text-[#24543C] [text-shadow:0_1px_0_rgba(255,255,255,0.65)]">
+          <img
+            src="./assets/ui/ribbon_mint_modal.png?v=3"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-fill drop-shadow-[0_2px_3px_rgba(35,25,66,0.35)]"
+          />
+          <span className="relative z-10">{badgeText ?? 'ACTIVE'}</span>
         </span>
       )}
       {locked && !active && (
         <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#231942] bg-[#30245B]/90 text-[#FFE26A] shadow-md">
-          <Lock className="h-4 w-4" />
+          <GameLockShield size={25} className="h-6 w-6" />
         </span>
       )}
     </button>
@@ -104,118 +129,65 @@ interface SpotlightCardDeckProps {
   onSelectWorld: (mode: PuzzleModeId) => void;
 }
 
-/**
- * Interactive 5-card fanned showcase deck on a spotlighted purple pedestal,
- * faithfully matching the approved collectible card showcase mockup.
- */
-export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({
-  locale,
-  onSelectWorld,
-}) => {
-  const deck: {
-    mode: PuzzleModeId;
-    frame: CardFrameTone;
-    art: string;
-    labelEn: string;
-    labelId: string;
-    pose: string;
-    z: string;
-  }[] = [
-    {
-      mode: 'number_tower',
-      frame: 'gold',
-      art: './assets/ui/card_art_number_tower.png?v=3',
-      labelEn: 'Tower',
-      labelId: 'Menara',
-      pose: '-rotate-[11deg] translate-y-4 sm:translate-y-5 -mr-5 sm:-mr-6',
-      z: 'z-10',
-    },
-    {
-      mode: 'balance_master',
-      frame: 'green',
-      art: './assets/ui/card_art_balance_master.png?v=3',
-      labelEn: 'Balance',
-      labelId: 'Timbang',
-      pose: '-rotate-[5.5deg] translate-y-1.5 sm:translate-y-2 -mr-4 sm:-mr-5',
-      z: 'z-20',
-    },
-    {
-      mode: 'puzzle_train',
-      frame: 'red',
-      art: './assets/ui/card_art_puzzle_train.png?v=3',
-      labelEn: 'Train',
-      labelId: 'Kereta',
-      pose: 'rotate-0 -translate-y-1 sm:-translate-y-2 scale-[1.06]',
-      z: 'z-30',
-    },
-    {
-      mode: 'cube_factory',
-      frame: 'cyan',
-      art: './assets/ui/card_art_cube_factory.png?v=3',
-      labelEn: 'Factory',
-      labelId: 'Pabrik',
-      pose: 'rotate-[5.5deg] translate-y-1.5 sm:translate-y-2 -ml-4 sm:-ml-5',
-      z: 'z-20',
-    },
-    {
-      mode: 'shape_mystery',
-      frame: 'purple',
-      art: './assets/ui/card_art_shape_mystery.png?v=3',
-      labelEn: 'Shapes',
-      labelId: 'Bentuk',
-      pose: 'rotate-[11deg] translate-y-4 sm:translate-y-5 -ml-5 sm:-ml-6',
-      z: 'z-10',
-    },
+/** Five original collectible cards. Tapping a card moves it to the front of the
+ * deck, with stable DOM nodes and transform-only motion. An explicit action
+ * opens the selected world, so tapping a side card never starts a level. */
+export const SpotlightCardDeck: React.FC<SpotlightCardDeckProps> = ({ locale, onSelectWorld }) => {
+  const [selected, setSelected] = useState(2);
+  const deck: { mode: PuzzleModeId; frame: CardFrameTone; art: string; labelEn: string; labelId: string }[] = [
+    { mode: 'number_tower', frame: 'gold', art: './assets/ui/card_art_number_tower.png?v=3', labelEn: 'Tower', labelId: 'Menara' },
+    { mode: 'balance_master', frame: 'green', art: './assets/ui/card_art_balance_master.png?v=3', labelEn: 'Balance', labelId: 'Timbang' },
+    { mode: 'puzzle_train', frame: 'red', art: './assets/ui/card_art_puzzle_train.png?v=3', labelEn: 'Train', labelId: 'Kereta' },
+    { mode: 'cube_factory', frame: 'cyan', art: './assets/ui/card_art_cube_factory.png?v=3', labelEn: 'Factory', labelId: 'Pabrik' },
+    { mode: 'shape_mystery', frame: 'purple', art: './assets/ui/card_art_shape_mystery.png?v=3', labelEn: 'Shapes', labelId: 'Bentuk' },
   ];
-
+  const selectedWorld = deck[selected];
+  const worldName = t(locale, WORLD_BY_ID[selectedWorld.mode].nameKey);
+  const move = (delta: number) => setSelected(index => (index + delta + deck.length) % deck.length);
   return (
-    <section
-      aria-label={locale === 'id-ID' ? 'Kartu Dunia Unggulan' : 'Featured World Deck'}
-      className="relative overflow-hidden rounded-3xl border-[3px] border-[#4B3A8A] px-2 pt-5 pb-0 shadow-[0_8px_24px_rgba(10,6,28,0.55)]"
-      style={{
-        background:
-          'radial-gradient(ellipse 68% 58% at 50% 6%, rgba(132, 102, 224, 0.55) 0%, rgba(44, 30, 88, 0.85) 55%, #1A1238 100%)',
-      }}
-    >
-      {/* Top spotlight beam glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-10 -top-6 h-24 rounded-full bg-[#B59BFF]/25 blur-2xl"
-      />
-
-      <div className="relative z-10 mb-2 flex items-center justify-center">
-        <span className="game-text-outline-sm text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-[#FFE589]">
-          {locale === 'id-ID' ? 'DEK DUNIA UNGGULAN' : 'FEATURED WORLD DECK'}
-        </span>
+    <section className="featured-world-deck" aria-label={t(locale, 'hub.featured_worlds')}>
+      <div className="featured-world-heading">
+        <button type="button" className="world-hub-arrow" onClick={() => move(-1)} aria-label={locale === 'id-ID' ? 'Kartu sebelumnya' : 'Previous card'}>
+          <ChevronLeft aria-hidden="true" strokeWidth={4} />
+        </button>
+        <h2>{t(locale, 'hub.featured_worlds')}</h2>
+        <button type="button" className="world-hub-arrow" onClick={() => move(1)} aria-label={locale === 'id-ID' ? 'Kartu berikutnya' : 'Next card'}>
+          <ChevronRight aria-hidden="true" strokeWidth={4} />
+        </button>
       </div>
-
-      {/* Fanned 5-card row */}
-      <div className="relative z-10 mx-auto flex max-w-[560px] items-end justify-center px-1 pb-5 pt-2">
-        {deck.map((item) => (
-          <div
-            key={item.mode}
-            className={`relative w-[22.5%] min-w-[66px] max-w-[126px] shrink-0 transition-all duration-200 hover:!z-40 hover:-translate-y-3 hover:rotate-0 hover:scale-[1.1] ${item.pose} ${item.z}`}
-          >
-            <CollectibleCard
-              frame={item.frame}
-              artSrc={item.art}
-              title={locale === 'id-ID' ? item.labelId : item.labelEn}
-              onClick={() => onSelectWorld(item.mode)}
-            />
-          </div>
-        ))}
+      <div className="featured-world-fan" onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          move(event.key === 'ArrowLeft' ? -1 : 1);
+        }
+      }}>
+        {deck.map((item, index) => {
+          const offset = (index - selected + 2 + deck.length) % deck.length - 2;
+          const distance = Math.abs(offset);
+          const isSelected = distance === 0;
+          return (
+            <div key={item.mode} className={`featured-world-card ${isSelected ? 'featured-world-card-selected' : ''}`}
+              style={{ '--deck-offset': offset, '--deck-distance': distance, zIndex: 5 - distance } as React.CSSProperties}>
+              <CollectibleCard
+                frame={item.frame}
+                artSrc={item.art}
+                title={locale === 'id-ID' ? item.labelId : item.labelEn}
+                accessibleLabel={t(locale, WORLD_BY_ID[item.mode].nameKey)}
+                pressed={isSelected}
+                onClick={() => setSelected(index)}
+                className="featured-world-collectible"
+                titleClassName="featured-world-card-title"
+              />
+            </div>
+          );
+        })}
       </div>
-
-      {/* Purple 3D pedestal base matching the showcase render */}
-      <div
-        aria-hidden="true"
-        className="relative -mt-4 h-7 sm:h-8 w-full border-t-2 border-[#7E63C9]/55"
-        style={{
-          background:
-            'linear-gradient(180deg, #533D99 0%, #3A2970 55%, #24184B 100%)',
-          boxShadow: 'inset 0 6px 14px rgba(176, 148, 255, 0.25)',
-        }}
-      />
+      <div className="featured-world-selection" aria-live="polite">
+        <div className="featured-world-current"><strong>{worldName}</strong><span>{selected + 1}/{deck.length}</span></div>
+        <button type="button" className="game-btn game-btn-gold featured-world-open" onClick={() => onSelectWorld(selectedWorld.mode)}>
+          <span>{t(locale, 'hub.open_world')}</span><ChevronRight aria-hidden="true" strokeWidth={3} size={22} />
+        </button>
+      </div>
     </section>
   );
 };

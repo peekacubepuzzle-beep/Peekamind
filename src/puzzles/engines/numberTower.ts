@@ -179,16 +179,30 @@ export function generateNumberTower(
     correctAnswer: String(targetVal),
     hints: isId
       ? [
-          `Perhatikan perbedaan tinggi antara dua menara pertama.`,
-          `Bandingkan lompatan angka dari ${towers[0]} ke ${towers[1]}, lalu ke ${towers[2] ?? targetVal}.`,
-          `Pola aturannya adalah: ${patternRule}.`,
-          `Nilai cube yang hilang adalah ${targetVal}.`,
+          `Bandingkan angka pada menara yang terlihat dan perhatikan posisi yang kosong.`,
+          difficulty === 'Medium'
+            ? `Bandingkan perbandingan antara dua angka yang bersebelahan. Periksa apakah hasilnya tetap.`
+            : difficulty === 'Master'
+              ? `Periksa hubungan sebuah menara dengan beberapa menara tepat sebelumnya.`
+              : `Catat selisih antara menara yang bersebelahan dan perhatikan bagaimana selisih itu berubah.`,
+          difficulty === 'Master'
+            ? `Coba gabungkan dua nilai sebelumnya dengan operasi dasar, lalu uji pada beberapa menara yang sudah terlihat.`
+            : difficulty === 'Expert'
+              ? `Bandingkan selisih antar lompatan angka, lalu gunakan urutan lompatan itu untuk menguji pilihanmu.`
+              : `Ujilah aturan yang kamu temukan pada lebih dari satu pasangan sebelum mengisi ruang kosong.`,
         ]
       : [
-          `Compare the height jump between the first two towers.`,
-          `Check how ${towers[0]} moves to ${towers[1]} and onward.`,
-          `The hidden pattern rule is: ${patternRule}.`,
-          `The missing cube value is ${targetVal}.`,
+          `Compare the visible tower values and locate the empty position.`,
+          difficulty === 'Medium'
+            ? `Compare the ratio of adjacent visible numbers. Check whether it stays constant.`
+            : difficulty === 'Master'
+              ? `Look for a relationship between a tower and the towers immediately before it.`
+              : `List the gaps between adjacent visible towers and see how those gaps change.`,
+          difficulty === 'Master'
+            ? `Try combining two preceding values using a basic operation, then test it on several visible towers.`
+            : difficulty === 'Expert'
+              ? `Compare the gaps between the number jumps, then use their sequence to test a candidate.`
+              : `Test your proposed rule against more than one pair before filling the gap.`,
         ],
     explanation,
     visualSteps,

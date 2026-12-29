@@ -16,7 +16,6 @@ export const FEATURE_FLAGS = {
   adMobEnabled: false,
   playBillingEnabled: false,
   optionalShopEnabled: false,
-  aiDeepCoachEnabled: true, // Server-side optional explanation endpoint
 } as const;
 
 export const DIFFICULTY_TIERS: DifficultyTier[] = [

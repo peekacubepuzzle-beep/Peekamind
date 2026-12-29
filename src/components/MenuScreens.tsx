@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronRight,
+  Shuffle,
   Clock,
   Download,
   HelpCircle,
@@ -9,14 +11,12 @@ import {
   Play,
   Shield,
   ShoppingBag,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
-  ACHIEVEMENTS,
   COMPANIONS,
   COSMETICS,
-  FEATURE_FLAGS,
+  DIFFICULTY_TIERS,
   WORLDS,
   WORLD_BY_ID,
 } from '../core/catalog';
@@ -26,10 +26,8 @@ import {
   getCompletedCount,
   getPlayerLevel,
   getTotalStars,
-  isCompanionUnlocked,
 } from '../core/saveManager';
 import { getTodayDateKey } from '../core/rng';
-import { CAMPAIGN_LEVELS_PER_MODE } from '../puzzles';
 import {
   CompanionId,
   CosmeticId,
@@ -50,11 +48,15 @@ import {
   GameStarIcon,
   GameWorldBadge,
   NavIconKind,
-  OrbKind,
-  WORLD_RIBBON_STYLES,
 } from './GameIcons';
-import { CardFrameTone, CollectibleCard, SpotlightCardDeck } from './CollectibleCard';
+import { SpotlightCardDeck } from './CollectibleCard';
+import { CharacterRoom } from './CharacterRoom';
+import { AchievementGallery } from './AchievementGallery';
+import { ShopScreen } from './ShopScreen';
+import type { DebugPurchaseState } from '../core/debugPurchase';
+import thirdPartyNotices from '../third-party-notices.txt?raw';
 import { AmbientBackdropFx, pickRandomStageAnim } from './UiFxLayer';
+import { PeekamindLogo } from './PeekamindLogo';
 
 interface MenuScreensProps {
   route: ScreenRoute;
@@ -66,6 +68,9 @@ interface MenuScreensProps {
   onStartMixed: () => void;
   onQuickPlay: () => void;
   onSelectCompanion: (id: CompanionId) => void;
+  onRewardCompanion: (id: CompanionId) => void;
+  debugShop: DebugPurchaseState;
+  onDebugShopChange: (state: DebugPurchaseState) => void;
   onSelectCosmetic: (id: CosmeticId) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onUpdatePlayerName: (name: string) => void;
@@ -77,7 +82,34 @@ const RibbonHeader: React.FC<{
   title: string;
   tone?: 'gold' | 'purple' | 'mint';
   onClose?: () => void;
-}> = ({ title, tone = 'gold', onClose }) => {
+  locale?: LocaleCode;
+  largeTitle?: boolean;
+  journey?: boolean;
+}> = ({ title, tone = 'gold', onClose, locale = 'en-US', largeTitle = false, journey = false }) => {
+  if (journey) {
+    return (
+      <div className="journey-header shrink-0 select-none">
+        <div className="journey-ribbon">
+          <img
+            src={tone === 'gold' ? './assets/ui/journey/ribbon_gold.webp' : tone === 'purple' ? './assets/ui/journey/ribbon_purple.webp' : './assets/ui/journey/ribbon.webp'}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            width={800}
+            height={219}
+          />
+          <h2 className={`popup-text-gold journey-heading ${title.length > 11 ? 'journey-heading-en' : title.length <= 8 ? 'journey-heading-short' : ''}`}>
+            {title}
+          </h2>
+        </div>
+        {onClose && (
+          <button type="button" className="journey-close" onClick={onClose} aria-label={t(locale, 'action.close')}>
+            <img src="./assets/ui/btn_close_red.png?v=3" alt="" aria-hidden="true" draggable={false} />
+          </button>
+        )}
+      </div>
+    );
+  }
   if (!onClose && tone === 'gold') {
     return (
       <div className="fx-ribbon-drop relative mx-auto flex w-full max-w-[360px] items-center justify-center py-1 select-none">
@@ -107,7 +139,7 @@ const RibbonHeader: React.FC<{
     const ribbonSrc =
       tone === 'mint' ? './assets/ui/ribbon_mint_modal.png?v=3' : './assets/ui/ribbon_gold_modal.png?v=3';
     return (
-      <div className="fx-ribbon-drop relative -mt-12 mb-2 flex items-center justify-center select-none">
+      <div className="fx-ribbon-drop relative mt-0 sm:-mt-12 mb-2 flex items-center justify-center select-none">
         <div className="relative flex w-full max-w-[340px] items-center justify-center pointer-events-none">
           <img
             src={ribbonSrc}
@@ -116,7 +148,7 @@ const RibbonHeader: React.FC<{
             draggable={false}
             className="w-full h-auto max-h-[88px] object-contain drop-shadow-[0_6px_10px_rgba(16,10,38,0.45)]"
           />
-          <h2 className="popup-text-gold absolute inset-0 flex items-center justify-center -translate-y-[10%] text-[16px] sm:text-[23px] font-bold tracking-wider uppercase whitespace-nowrap px-9 truncate">
+          <h2 className={`popup-text-gold absolute inset-0 flex items-center justify-center -translate-y-[10%] font-bold tracking-wider uppercase whitespace-nowrap px-9 truncate ${largeTitle ? 'text-[27px] sm:text-[30px]' : 'text-[16px] sm:text-[23px]'}`}>
             {title}
           </h2>
         </div>
@@ -124,7 +156,7 @@ const RibbonHeader: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t(locale, 'action.close')}
             className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
           >
             <img
@@ -141,7 +173,7 @@ const RibbonHeader: React.FC<{
   }
 
   return (
-    <div className="fx-ribbon-drop relative -mt-9 mb-3 flex items-center justify-center px-10">
+    <div className="fx-ribbon-drop relative mt-0 sm:-mt-9 mb-3 flex items-center justify-center px-10">
       <div className="game-ribbon-purple flex max-w-full items-center gap-2 sm:gap-3 rounded-2xl px-4 sm:px-6 py-2 shadow-md pointer-events-none">
         <span className="h-2.5 w-2.5 shrink-0 rotate-45 bg-[#FFF4D6] border-2 border-[#231942]" aria-hidden="true" />
         <h2 className="game-text-outline text-lg sm:text-2xl font-bold tracking-wide whitespace-nowrap truncate">
@@ -153,7 +185,7 @@ const RibbonHeader: React.FC<{
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t(locale, 'action.close')}
           className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
         >
           <img
@@ -169,13 +201,100 @@ const RibbonHeader: React.FC<{
   );
 };
 
+const SettingsToggleRow: React.FC<{
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}> = ({ label, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    className="settings-switch-row"
+    onClick={() => onChange(!checked)}
+  >
+    <span className="settings-switch-label">{label}</span>
+    <span className={`settings-switch-track ${checked ? 'settings-switch-on' : ''}`} aria-hidden="true">
+      <span className="settings-switch-thumb" />
+    </span>
+  </button>
+);
+
+const SettingsVolumeRow: React.FC<{
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ label, value, onChange }) => (
+  <label className="settings-volume-row">
+    <span className="settings-volume-label tabular-nums">
+      <span>{label}</span><strong>{Math.round(value * 100)}%</strong>
+    </span>
+    <input
+      type="range"
+      aria-label={label}
+      min={0}
+      max={1}
+      step={0.05}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="settings-volume-slider"
+      style={{ '--settings-range-value': `${Math.round(value * 100)}%` } as React.CSSProperties}
+    />
+  </label>
+);
+
+const SettingsPanel: React.FC<{
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, icon, children }) => (
+  <section className="settings-panel">
+    <div className="settings-panel-heading">
+      <span className="settings-panel-icon" aria-hidden="true">{icon}</span>
+      <h3>{title}</h3>
+    </div>
+    <div className="settings-panel-body">{children}</div>
+  </section>
+);
+
+const ResetSaveDialog: React.FC<{
+  locale: LocaleCode;
+  onDismiss: () => void;
+  onConfirm: () => void;
+}> = ({ locale, onDismiss, onConfirm }) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      className="settings-reset-dialog"
+      role="alertdialog"
+      aria-labelledby="settings-reset-title"
+      aria-describedby="settings-reset-desc"
+      onCancel={(event) => { event.preventDefault(); onDismiss(); }}
+    >
+      <div className="settings-reset-icon"><Trash2 aria-hidden="true" size={28} /></div>
+      <h2 id="settings-reset-title">{t(locale, 'settings.reset_confirm_title')}</h2>
+      <p id="settings-reset-desc">{t(locale, 'settings.reset_confirm_body')}</p>
+      <div className="settings-reset-actions">
+        <button type="button" className="game-btn game-btn-cream" autoFocus onClick={onDismiss}>{t(locale, 'settings.reset_cancel')}</button>
+        <button type="button" className="game-btn game-btn-red" onClick={onConfirm}><span className="game-text-outline-sm">{t(locale, 'settings.reset_confirm')}</span></button>
+      </div>
+    </dialog>
+  );
+};
+
 /** Exact 5-tab full-width bottom navigation dock matching the approved World Select mockup */
 const BottomGameNav: React.FC<{
   active: ScreenRoute;
   locale: LocaleCode;
   dailyDone: boolean;
   onNavigate: (r: ScreenRoute) => void;
-}> = ({ active, locale, dailyDone, onNavigate }) => {
+  inFlow?: boolean;
+}> = ({ active, locale, dailyDone, onNavigate, inFlow = false }) => {
   const tabs: {
     id: ScreenRoute;
     label: string;
@@ -184,8 +303,8 @@ const BottomGameNav: React.FC<{
     badge?: boolean;
   }[] = [
     {
-      id: 'cosmetics',
-      label: locale === 'id-ID' ? 'Gaya' : 'Style',
+      id: 'shop',
+      label: locale === 'id-ID' ? 'Toko' : 'Shop',
       icon: 'daily',
     },
     {
@@ -202,7 +321,7 @@ const BottomGameNav: React.FC<{
     },
     {
       id: 'achievements',
-      label: locale === 'id-ID' ? 'Lencana' : 'Quests',
+      label: locale === 'id-ID' ? 'Lencana' : 'Badges',
       icon: 'badges',
     },
     {
@@ -214,16 +333,20 @@ const BottomGameNav: React.FC<{
 
   return (
     <nav
-      aria-label="Main navigation"
-      className="fx-slide-up pointer-events-auto bottom-dock fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-center px-1 pb-[env(safe-area-inset-bottom)]"
+      aria-label={t(locale, 'nav.main_navigation')}
+      className={`fx-slide-up pointer-events-auto bottom-dock z-30 flex shrink-0 items-stretch justify-center px-1 pb-[env(safe-area-inset-bottom)] ${inFlow ? 'relative' : 'fixed inset-x-0 bottom-0'}`}
+      style={inFlow ? undefined : { bottom: 'var(--peek-ad-nav-offset, 0px)' }}
     >
       <div className="flex w-full max-w-[680px] items-end justify-between">
         {tabs.map((tab, idx) => {
           const isActive =
-            active === tab.id || (tab.id === 'hub' && active === 'levels');
+            active === tab.id || (tab.id === 'characters' && active === 'cosmetics') || (tab.id === 'hub' && active === 'levels') ||
+            (tab.id === 'stats' && (active === 'history' || active === 'leaderboards'));
           return (
             <button
               key={tab.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onNavigate(tab.id)}
               className={`relative flex flex-1 flex-col items-center justify-end transition-transform active:scale-95 ${
                 isActive && tab.isCenter
@@ -243,7 +366,7 @@ const BottomGameNav: React.FC<{
                   className={`select-none transition-transform ${
                     isActive
                       ? 'h-12 w-12 sm:h-13 sm:w-13 drop-shadow-[0_3px_4px_rgba(16,10,36,0.55)]'
-                      : 'h-9 w-9 sm:h-10 sm:w-10 opacity-95 drop-shadow-[0_2px_3px_rgba(16,10,36,0.4)]'
+                      : 'h-10 w-10 sm:h-10 sm:w-10 opacity-95 drop-shadow-[0_2px_3px_rgba(16,10,36,0.4)]'
                   }`}
                 />
                 {tab.badge && (
@@ -254,7 +377,7 @@ const BottomGameNav: React.FC<{
                 )}
               </div>
               <span
-                className={`mt-0.5 text-[10.5px] sm:text-xs font-bold leading-none whitespace-nowrap ${
+                className={`mt-0.5 text-xs font-bold leading-none whitespace-nowrap ${
                   isActive
                     ? 'game-text-outline-sm text-white'
                     : 'text-[#CFC6F0]'
@@ -280,6 +403,9 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
   onStartMixed,
   onQuickPlay,
   onSelectCompanion,
+  onRewardCompanion,
+  debugShop,
+  onDebugShopChange,
   onSelectCosmetic,
   onUpdateSettings,
   onUpdatePlayerName,
@@ -293,9 +419,17 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
   const dailyDone = Boolean(save.dailyHistory[todayKey]);
 
   const prevRouteRef = useRef<ScreenRoute>(route);
+  const infoReturnRef = useRef<ScreenRoute>('hub');
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [animSeed, setAnimSeed] = useState<number>(() => Math.floor(Math.random() * 4));
   useEffect(() => {
     if (prevRouteRef.current !== route) {
+      setResetConfirmOpen(false);
+      if (route === 'help' || route === 'privacy' || route === 'credits') {
+        const from = prevRouteRef.current;
+        if (from === 'settings' || from === 'daily' || from === 'about') infoReturnRef.current = from;
+        else if (from !== 'help' && from !== 'privacy' && from !== 'credits') infoReturnRef.current = 'hub';
+      }
       prevRouteRef.current = route;
       setAnimSeed((prev) => prev + 1 + Math.floor(Math.random() * 3));
     }
@@ -314,7 +448,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   /* EXACT TOP RESOURCE BAR matching image_632a6665.png with precision mobile spacing */
   const TopGameBar = (
-    <header className="fx-slide-down pointer-events-auto world-top-bar fixed inset-x-0 top-0 z-30 flex justify-center px-2.5 sm:px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+    <header className={`fx-slide-down pointer-events-auto world-top-bar z-30 flex justify-center px-2.5 sm:px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 ${route === 'hub' ? 'relative shrink-0' : 'fixed inset-x-0 top-0'}`}>
       <div className="flex w-full max-w-[680px] items-center justify-between gap-2 sm:gap-3.5">
         {/* Piko circular avatar overlapping cleanly */}
         <button
@@ -323,12 +457,9 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
           aria-label={locale === 'id-ID' ? 'Profil pemain' : 'Player profile'}
           className="relative shrink-0 cursor-pointer transition-transform hover:scale-105 active:scale-95"
         >
-          <img
-            src="./assets/ui/avatar_piko.png?v=3"
-            alt={save.playerName}
-            draggable={false}
-            className="h-11 w-11 sm:h-15 sm:w-15 -mb-2.5 select-none object-contain drop-shadow-[0_4px_10px_rgba(12,7,30,0.34)]"
-          />
+          <span className="world-top-avatar h-11 w-11 sm:h-15 sm:w-15 -mb-2.5">
+            <img src="./assets/ui/journey/about_mascot.webp" alt={save.playerName} draggable={false} />
+          </span>
           <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#1B1338] bg-[#FFE26A] px-1.5 py-[1px] font-display text-[9.5px] font-bold leading-none text-[#2A1E52] tabular-nums shadow">
             Lv{levelInfo.level}
           </span>
@@ -348,8 +479,8 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               draggable={false}
               className="pointer-events-none absolute -left-2.5 h-7.5 w-7.5 sm:-left-3 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
-            <span className="game-text-outline-sm text-[12px] sm:text-base font-bold tabular-nums truncate">
-              {totalStars.toLocaleString()}
+            <span className="game-text-outline-sm text-sm sm:text-base font-bold tabular-nums truncate">
+              {totalStars.toLocaleString(locale)}
             </span>
           </button>
 
@@ -365,7 +496,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
               draggable={false}
               className="pointer-events-none absolute -left-2 h-7.5 w-7.5 sm:-left-2.5 sm:h-10 sm:w-10 select-none object-contain drop-shadow-[0_3px_7px_rgba(12,7,30,0.35)]"
             />
-            <span className="game-text-outline-sm text-[12px] sm:text-base font-bold tabular-nums whitespace-nowrap truncate">
+            <span className="game-text-outline-sm text-sm sm:text-base font-bold tabular-nums whitespace-nowrap truncate">
               {save.currentStreak} Streak
             </span>
           </button>
@@ -409,144 +540,12 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
         <AmbientBackdropFx />
         {TopGameBar}
 
-        {/* Scrollable 2-column World Select stage */}
-        <main className="peek-scroll relative z-10 flex-1 overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[72px] sm:pt-[84px] pb-[94px] sm:pb-[102px]">
-          <div key={`stage-${route}`} className={`${stageAnim} mx-auto w-full max-w-[660px] space-y-3 sm:space-y-4`}>
-            {/* Arched golden ribbon banner */}
-            <div className="pt-1 pb-0.5">
-              <RibbonHeader
-                title={locale === 'id-ID' ? 'PILIH DUNIA' : 'WORLD SELECT'}
-                tone="gold"
-              />
+        <main className="peek-scroll world-hub-scroll relative z-10 flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
+          <div key={`stage-${route}`} className={`${stageAnim} world-hub-content`}>
+            <div className="world-hub-header">
+              <RibbonHeader title={t(locale, 'hub.select_world')} tone="gold" locale={locale} journey />
             </div>
 
-            {/* 2 x 5 Cream Parchment Isometric World Cards */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-              {WORLDS.map((w, idx) => {
-                const solvedInWorld = Object.keys(save.levelProgress).filter((k) =>
-                  k.startsWith(`${w.id}:`),
-                ).length;
-                const pct = Math.round((solvedInWorld / w.totalLevels) * 100);
-                const locked = totalStars < w.unlockStars;
-                const worldName = t(locale, w.nameKey);
-                const nameParts = worldName.split(' ');
-                const line1 = nameParts[0] ?? worldName;
-                const line2 = nameParts.slice(1).join(' ');
-
-                return (
-                  <button
-                    key={w.id}
-                    disabled={locked}
-                    onClick={() => {
-                      onSelectWorld(w.id);
-                      onNavigate('levels');
-                    }}
-                    style={
-                      {
-                        '--stagger-i': idx,
-                        '--card-tilt': idx % 2 === 0 ? '-1.4deg' : '1.4deg',
-                      } as React.CSSProperties
-                    }
-                    className={`fx-card-in world-parchment-card flex min-w-0 flex-col justify-between px-2 pb-2 pt-2 sm:px-3 sm:pb-2.5 sm:pt-2.5 text-left ${
-                      locked ? 'world-parchment-locked cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {/* Top row: gold-rimmed badge left + stacked ribbon title right */}
-                    <div className="flex items-center gap-1 sm:gap-2 min-h-[70px] sm:min-h-[92px]">
-                      <div className="flex w-[44%] shrink-0 items-center justify-center">
-                        <GameWorldBadge
-                          mode={w.id}
-                          size={86}
-                          className={`!h-auto !w-full max-w-[66px] sm:max-w-[92px] ${
-                            locked ? 'grayscale-[35%] opacity-85' : ''
-                          }`}
-                        />
-                      </div>
-
-                      <div className="relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center text-center px-0.5">
-                        <span className="game-text-outline-sm block max-w-full text-[13px] sm:text-[18px] font-bold leading-[1.08] text-white drop-shadow-[0_2px_0_#2A1E52] truncate">
-                          {line1}
-                        </span>
-                        {line2 && (
-                          <div
-                            className="world-ribbon-tag mt-0.5 inline-flex max-w-full items-center justify-center px-1.5 py-[2px] sm:px-2.5 sm:py-0.5"
-                            style={{ background: WORLD_RIBBON_STYLES[w.id] }}
-                          >
-                            <span className="game-text-outline-sm text-[10.5px] sm:text-[15px] font-bold leading-none whitespace-nowrap truncate">
-                              {line2}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bottom row: Overlapping gold star + glossy green progress bar OR Lock */}
-                    {locked ? (
-                      <div className="relative mt-1.5 flex h-[21px] sm:h-[24px] items-center justify-center rounded-full border-2 border-[#7E705B] bg-[#ABA08C]/75">
-                        <GameLockShield size={18} className="mr-1" />
-                        <span className="game-text-outline-sm text-[10.5px] sm:text-xs font-bold tracking-wider">
-                          LOCKED
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="relative mt-1.5 flex items-center pl-3.5 sm:pl-4">
-                        <img
-                          src="./assets/ui/star_gold.png?v=3"
-                          alt=""
-                          aria-hidden="true"
-                          draggable={false}
-                          className="pointer-events-none absolute left-0 z-10 h-5 w-5 sm:h-7 sm:w-7 select-none object-contain drop-shadow-[0_2px_5px_rgba(20,12,42,0.26)]"
-                        />
-                        <div className="world-progress-track relative flex h-[18px] sm:h-[22px] w-full items-center">
-                          <div
-                            className="world-progress-fill h-full transition-all duration-300"
-                            style={{ width: `${pct > 0 ? Math.max(12, pct) : 0}%` }}
-                          />
-                          <span className="game-text-outline-sm absolute inset-0 flex items-center justify-center text-[10.5px] sm:text-[12.5px] font-bold tabular-nums">
-                            {pct}%
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Compact Play Mode Strip below the 10 world cards (all real modes preserved!) */}
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-1">
-              <button
-                onClick={onQuickPlay}
-                className="fx-shimmer-host game-btn game-btn-green flex min-h-[44px] min-w-0 items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-2"
-              >
-                <Play className="h-3.5 w-3.5 shrink-0 fill-white stroke-[#231942]" />
-                <span className="game-text-outline-sm text-[11px] sm:text-sm font-bold truncate">
-                  {t(locale, 'hub.quick_play')}
-                </span>
-              </button>
-
-              <button
-                onClick={onStartMixed}
-                className="game-btn game-btn-purple flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-2xl px-1.5 sm:px-2 py-2"
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span className="game-text-outline-sm text-[11px] sm:text-sm font-bold truncate">
-                  {t(locale, 'hub.mixed')}
-                </span>
-              </button>
-
-              <button
-                onClick={() => onStartLevel(WORLDS[0].id, 1, 'zen')}
-                className="game-btn game-btn-blue flex min-h-[44px] min-w-0 items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-2"
-              >
-                <GameOrbIcon kind="heart" size={20} className="shrink-0" />
-                <span className="game-text-outline-sm text-[11px] sm:text-sm font-bold truncate">
-                  {t(locale, 'hub.zen')}
-                </span>
-              </button>
-            </div>
-
-            {/* Interactive 5-card fanned Spotlight Deck on spotlighted purple pedestal */}
             <SpotlightCardDeck
               locale={locale}
               onSelectWorld={(mode) => {
@@ -554,33 +553,115 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
                 onNavigate('levels');
               }}
             />
+
+            <div className="world-hub-modes">
+              <button type="button" onClick={onQuickPlay} className="game-btn game-btn-green world-mode-action">
+                <Play aria-hidden="true" className="world-mode-play" />
+                <span className="game-text-outline-sm">{t(locale, 'hub.quick_play')}</span>
+              </button>
+              <button type="button" onClick={onStartMixed} className="game-btn game-btn-purple world-mode-action" aria-label={t(locale, 'hub.mixed')}>
+                <Shuffle aria-hidden="true" className="world-mode-shuffle" />
+                <span className="game-text-outline-sm">{t(locale, 'hub.mixed_short')}</span>
+              </button>
+              <button type="button" onClick={() => onStartLevel(WORLDS[0].id, 1, 'zen')} className="game-btn game-btn-blue world-mode-action">
+                <GameOrbIcon kind="heart" size={48} className="world-mode-heart" />
+                <span className="game-text-outline-sm">{t(locale, 'hub.zen')}</span>
+              </button>
+            </div>
+
+            <h2 className="world-hub-section-title">{t(locale, 'hub.all_worlds')}</h2>
+            <div className="world-hub-list">
+              {WORLDS.map((w) => {
+                // Count campaign levels only, not seeded practice or mixed levels.
+                let solvedInWorld = 0;
+                for (let level = 1; level <= w.totalLevels; level += 1) {
+                  if (save.levelProgress[`${w.id}:${level}`]) solvedInWorld += 1;
+                }
+                const pct = Math.round(solvedInWorld / w.totalLevels * 100);
+                const locked = totalStars < w.unlockStars;
+                const worldName = t(locale, w.nameKey);
+                const levelLabel = locale === 'id-ID' ? 'level' : (w.totalLevels === 1 ? 'level' : 'levels');
+                return (
+                  <button
+                    type="button"
+                    key={w.id}
+                    disabled={locked}
+                    onClick={() => {
+                      onSelectWorld(w.id);
+                      onNavigate('levels');
+                    }}
+                    className={`world-hub-card ${locked ? 'world-hub-card-locked' : ''}`}
+                  >
+                    <div className="world-hub-card-icon">
+                      <GameWorldBadge mode={w.id} size={104} className="!w-full !h-auto" />
+                    </div>
+                    <div className="world-hub-card-info">
+                      <span className="world-hub-card-name">{worldName}</span>
+                      <span className="world-hub-card-levels">{solvedInWorld}/{w.totalLevels} {levelLabel}</span>
+                      {locked ? (
+                        <span className="world-hub-card-locked-label">
+                          <GameLockShield size={22} /> {locale === 'id-ID' ? 'Raih' : 'Earn'} {w.unlockStars} ★
+                        </span>
+                      ) : (
+                        <div className="world-progress-track world-hub-progress" role="progressbar" aria-label={t(locale, 'hub.progress_label')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                          <div className="world-progress-fill h-full" style={{ width: `${pct}%` }} />
+                          <span>{pct}%</span>
+                        </div>
+                      )}
+                    </div>
+                    <span className="world-hub-arrow" aria-hidden="true">
+                      {locked ? <GameLockShield size={29} /> : <ChevronRight strokeWidth={4} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </main>
 
-        <BottomGameNav active={route} locale={locale} dailyDone={dailyDone} onNavigate={onNavigate} />
+        <BottomGameNav active={route} locale={locale} dailyDone={dailyDone} onNavigate={onNavigate} inFlow />
       </div>
     );
   }
 
   /* Reusable Framed Modal Shell for sub-screens */
+  const isJourney = route === 'characters' || route === 'cosmetics' || route === 'achievements' || route === 'shop' || route === 'help' || route === 'credits' || route === 'stats' || route === 'history' || route === 'leaderboards' || route === 'settings' || route === 'about';
+  const flowDock = route === 'cosmetics' || isJourney;
   const renderFramedModal = (
     title: string,
     tone: 'gold' | 'purple' | 'mint',
     content: React.ReactNode,
+    subtitle?: string,
   ) => (
     <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
       <AmbientBackdropFx />
       {TopGameBar}
-      <main className="relative z-10 flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[102px] sm:pt-[114px] pb-[92px] sm:pb-[100px]">
+      <main className={`relative z-10 flex flex-1 min-h-0 flex-col overflow-x-hidden px-3 sm:px-4 pt-[106px] sm:pt-[114px] ${isJourney ? 'journey-main' : flowDock ? 'pb-6' : 'pb-[calc(108px+var(--peek-ad-nav-offset,0px))] sm:pb-[calc(100px+var(--peek-ad-nav-offset,0px))]'}`}>
         <div
           key={`stage-${route}`}
-          className={`${stageAnim} pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal px-3 sm:px-4 pt-4 pb-3.5`}
+          className={`${stageAnim} pointer-events-auto relative mx-auto flex w-full max-w-[660px] flex-1 min-h-0 flex-col game-modal ${isJourney ? 'journey-modal' : 'px-3 sm:px-4 pt-4 pb-3.5'} ${route === 'achievements' || route === 'shop' ? 'badge-modal' : ''}`}
         >
-          <RibbonHeader title={title} tone={tone} onClose={() => onNavigate('hub')} />
-          <div className="peek-scroll flex-1 overflow-y-auto pl-1.5 pr-2.5 pt-1.5 pb-5">{content}</div>
+          <RibbonHeader
+            title={title}
+            tone={tone}
+            locale={locale}
+            onClose={() => onNavigate(route === 'history' || route === 'leaderboards' ? 'stats' :
+              route === 'about' ? 'settings' :
+              route === 'help' || route === 'privacy' || route === 'credits' ? infoReturnRef.current : 'hub')}
+            largeTitle={route === 'cosmetics'}
+            journey={isJourney}
+          />
+          {subtitle && <p className="cosmetic-collection-subtitle">{subtitle}</p>}
+          <div className={`peek-scroll flex-1 min-h-0 overflow-y-auto ${isJourney ? 'journey-scroll' : 'pl-1.5 pr-2.5 pt-1.5 pb-16'}`}>{content}</div>
         </div>
       </main>
-      <BottomGameNav active={route} locale={locale} dailyDone={dailyDone} onNavigate={onNavigate} />
+      <div className={route === 'shop' ? 'shop-dock' : 'contents'}>
+        <BottomGameNav active={route} locale={locale} dailyDone={dailyDone} onNavigate={onNavigate} inFlow={flowDock} />
+      </div>
+      {resetConfirmOpen && (
+        <ResetSaveDialog locale={locale} onDismiss={() => setResetConfirmOpen(false)}
+          onConfirm={() => { setResetConfirmOpen(false); onResetSave(); }} />
+      )}
     </div>
   );
 
@@ -603,15 +684,15 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             <GameWorldBadge mode={world.id} size={62} />
             <div>
               <p className="text-sm font-bold text-[#231942]">{t(locale, world.descKey)}</p>
-              <p className="text-xs font-semibold text-[#64568C]">30 levels · 6 difficulty tiers</p>
+              <p className="text-xs font-semibold text-[#64568C]">{t(locale, 'world.levels_tiers')}</p>
             </div>
           </div>
           <button
-            onClick={() => onStartLevel(world.id, 100 + Math.floor(Math.random() * 900), 'practice')}
+            onClick={() => onStartLevel(world.id, 1, 'practice')}
             className="game-btn game-btn-purple rounded-xl px-4 py-2 text-xs font-bold"
           >
             <span className="game-text-outline-sm">
-              {locale === 'id-ID' ? 'Seed Acak' : 'Seeded Practice'}
+              {locale === 'id-ID' ? 'Latihan Acak' : 'Shuffle Practice'}
             </span>
           </button>
         </div>
@@ -662,7 +743,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       <div className="world-select-backdrop fixed inset-0 z-20 flex flex-col">
         <AmbientBackdropFx />
         {TopGameBar}
-        <main className="peek-scroll relative z-10 flex flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[108px] sm:pt-[116px] pb-[94px] sm:pb-[98px]">
+        <main className="peek-scroll relative z-10 flex flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-3 sm:px-4 pt-[108px] sm:pt-[116px] pb-[calc(112px+var(--peek-ad-nav-offset,0px))] sm:pb-[calc(98px+var(--peek-ad-nav-offset,0px))]">
           <div
             key={`stage-${route}`}
             className={`${stageAnim} relative my-auto w-full max-w-[min(380px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5`}
@@ -671,6 +752,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
             <RibbonHeader
               title={locale === 'id-ID' ? 'PUZZLE HARIAN' : 'DAILY PUZZLE'}
               tone="mint"
+              locale={locale}
               onClose={() => onNavigate('hub')}
             />
 
@@ -799,300 +881,202 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   if (route === 'stats') {
     const domains: SkillDomain[] = ['pattern', 'logic', 'numbers', 'word', 'spatial'];
+    // Measure unique campaign puzzles, not repeat runs or seeded practice levels.
+    const domainProgress = domains.map((domain) => {
+      const worlds = WORLDS.filter((w) => w.skill === domain);
+      const total = worlds.reduce((sum, world) => sum + world.totalLevels, 0);
+      const solved = worlds.reduce((sum, world) => {
+        let count = 0;
+        for (let n = 1; n <= world.totalLevels; n++) {
+          if (save.levelProgress[`${world.id}:${n}`]) count++;
+        }
+        return sum + count;
+      }, 0);
+      return { domain, total, solved, pct: total > 0 ? 100 * solved / total : 0 };
+    });
+    const campaignSolved = domainProgress.reduce((sum, d) => sum + d.solved, 0);
+    const campaignTotal = domainProgress.reduce((sum, d) => sum + d.total, 0);
+    const summaries = [
+      { label: t(locale, 'stats.level'), value: levelInfo.level.toLocaleString(locale), icon: 'orb_crown.png?v=3', tone: 'level' },
+      { label: t(locale, 'stats.stars'), value: totalStars.toLocaleString(locale), icon: 'star_gold.png?v=3', tone: 'stars' },
+      { label: t(locale, 'stats.solved'), value: completedCount.toLocaleString(locale), icon: 'cosmetics/puzzle_piece.webp', tone: 'puzzles' },
+    ];
     return renderFramedModal(
       locale === 'id-ID' ? 'PERJALANAN' : 'BRAIN JOURNEY',
       'mint',
-      <div className="space-y-4">
-        <div className="game-slot p-3.5 text-xs font-semibold text-[#5A4A82]">
-          {t(locale, 'skill.disclaimer')}
-        </div>
-        <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
-          <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">LEVEL</div>
-            <div className="font-display text-2xl font-bold text-[#231942]">{levelInfo.level}</div>
-          </div>
-          <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">STARS</div>
-            <div className="font-display text-2xl font-bold text-[#D68600]">{totalStars}</div>
-          </div>
-          <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">SOLVED</div>
-            <div className="font-display text-2xl font-bold text-[#169B4D]">
-              {completedCount}/{WORLDS.length * CAMPAIGN_LEVELS_PER_MODE}
+      <div className="journey-content">
+        <div className="journey-summary">
+          {summaries.map((item) => (
+            <div key={item.tone} className={`journey-summary-card journey-summary-${item.tone}`}>
+              <img src={`./assets/ui/${item.icon}`} alt="" aria-hidden="true" draggable={false} />
+              <span className="journey-summary-label">{item.label}</span>
+              <strong className="journey-summary-value tabular-nums">{item.value}</strong>
             </div>
-          </div>
+          ))}
         </div>
-        <div className="space-y-3">
-          {domains.map((dom) => {
-            const st = save.skillStats[dom];
-            const pct = Math.min(100, st.solved * 5);
+        <p className="text-center text-xs font-bold text-[#5A4A82] tabular-nums">{t(locale, 'stats.adventure_progress')} · {campaignSolved}/{campaignTotal}</p>
+        <div className="journey-actions">
+          <button type="button" onClick={() => onNavigate('history')} className="game-btn game-btn-purple journey-action">
+            <img src="./assets/ui/daily_calendar.png?v=3" alt="" aria-hidden="true" draggable={false} />
+            <span className="game-text-outline">{t(locale, 'info.history')}</span>
+          </button>
+          <button type="button" onClick={() => onNavigate('leaderboards')} className="game-btn game-btn-gold journey-action">
+            <img src="./assets/ui/icon_trophy_small.png?v=3" alt="" aria-hidden="true" draggable={false} />
+            <span className="game-text-outline">{t(locale, 'stats.records')}</span>
+          </button>
+        </div>
+        <div className="journey-skills">
+          {domainProgress.map(({ domain, total, solved, pct }) => {
+            const st = save.skillStats[domain];
+            const label = t(locale, `skill.${domain}`);
             return (
-              <div key={dom} className="game-slot p-3.5">
-                <div className="flex justify-between text-sm font-bold mb-1.5 tabular-nums">
-                  <span>{t(locale, `skill.${dom}`)}</span>
-                  <span className="text-[#5A4A82]">
-                    {st.solved} solved · {st.recentAccuracy}%
-                  </span>
+              <div key={domain} className="journey-skill">
+                <div className="journey-skill-icon">
+                  <img src={`./assets/ui/journey/${domain}.webp`} alt="" aria-hidden="true" draggable={false} width={144} height={144} />
                 </div>
-                <div className="world-progress-track h-4">
-                  <div className="world-progress-fill h-full" style={{ width: `${Math.max(6, pct)}%` }} />
+                <div className="journey-skill-detail">
+                  <h3>{label}</h3>
+                  <div className="journey-skill-meta tabular-nums">
+                    <span>{solved.toLocaleString(locale)}/{total.toLocaleString(locale)} {t(locale, 'stats.adventure_levels')}</span>
+                    <span>{t(locale, 'stats.accuracy')} {st.solved > 0 ? `${st.recentAccuracy}%` : '—'}</span>
+                  </div>
+                  <div className="world-progress-track journey-skill-track" role="progressbar"
+                    aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={solved}>
+                    <div className="world-progress-fill h-full" style={{ width: `${pct}%` }} />
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
-
-        {/* Utility row for Records / History / Help / Privacy / About */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t-2 border-[#231942]/10">
-          <button onClick={() => onNavigate('history')} className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold">
-            {locale === 'id-ID' ? 'Riwayat' : 'History'}
-          </button>
-          <button onClick={() => onNavigate('leaderboards')} className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold">
-            {locale === 'id-ID' ? 'Rekor' : 'Records'}
-          </button>
-          <button onClick={() => onNavigate('help')} className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold">
-            {locale === 'id-ID' ? 'Bantuan' : 'Help'}
-          </button>
-          <button onClick={() => onNavigate('privacy')} className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold">
-            {locale === 'id-ID' ? 'Privasi' : 'Privacy'}
-          </button>
-          <button onClick={() => onNavigate('about')} className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold">
-            {locale === 'id-ID' ? 'Info' : 'About'}
-          </button>
-        </div>
+        <p className="journey-disclaimer">
+          <span className="journey-disclaimer-icon" aria-hidden="true">i</span>
+          <span>{t(locale, 'skill.disclaimer')}</span>
+        </p>
       </div>,
     );
   }
 
-  if (route === 'characters') {
-    const companionCards: Record<CompanionId, { frame: CardFrameTone; art: string }> = {
-      piko: { frame: 'green', art: './assets/ui/piko_jump.png?v=3' },
-      momo: { frame: 'red', art: './assets/ui/card_art_puzzle_train.png?v=3' },
-      bibi: { frame: 'gold', art: './assets/ui/card_art_number_tower.png?v=3' },
-      nilo: { frame: 'cyan', art: './assets/ui/card_art_cube_factory.png?v=3' },
-      lumi: { frame: 'purple', art: './assets/ui/card_art_shape_mystery.png?v=3' },
-    };
+  if (route === 'characters' || route === 'cosmetics') {
     return renderFramedModal(
       locale === 'id-ID' ? 'KARAKTER' : 'HEROES',
-      'purple',
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 px-1 pt-1">
-          {COMPANIONS.map((c, idx) => {
-            const unlocked = isCompanionUnlocked(save, c.id);
-            const active = save.selectedCompanion === c.id;
-            const cardMeta = companionCards[c.id];
-            return (
-              <div
-                key={c.id}
-                style={
-                  {
-                    '--stagger-i': idx,
-                    '--card-tilt': idx % 2 === 0 ? '-1.8deg' : '1.8deg',
-                  } as React.CSSProperties
-                }
-                className="fx-card-in flex flex-col items-center"
-              >
-                <CollectibleCard
-                  frame={cardMeta.frame}
-                  artSrc={cardMeta.art}
-                  title={c.name}
-                  subtitle={
-                    unlocked ? (active ? 'EQUIPPED' : 'TAP TO PICK') : t(locale, c.unlockConditionKey)
-                  }
-                  badgeText={locale === 'id-ID' ? 'AKTIF' : 'ACTIVE'}
-                  active={active}
-                  locked={!unlocked}
-                  onClick={unlocked ? () => onSelectCompanion(c.id) : undefined}
-                />
-                <p className="mt-1.5 text-center text-[11px] font-bold text-[#4A3B73] line-clamp-2 px-1">
-                  {t(locale, c.personalityKey)}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>,
-    );
-  }
-
-  if (route === 'cosmetics') {
-    const cosmeticIconSrc: Record<CosmeticId, string> = {
-      none: './assets/ui/orb_star.png?v=3',
-      sprout: './assets/ui/orb_sprout.png?v=3',
-      bowtie: './assets/ui/orb_flame.png?v=3',
-      round_glasses: './assets/ui/orb_glasses.png?v=3',
-      party_hat: './assets/ui/orb_gem.png?v=3',
-      scarf: './assets/ui/orb_heart.png?v=3',
-      detective_cap: './assets/ui/badge_little_detective.png?v=3',
-      gold_crown: './assets/ui/orb_crown.png?v=3',
-    };
-    return renderFramedModal(
-      locale === 'id-ID' ? 'KOSMETIK' : 'STYLE',
       'gold',
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {COSMETICS.map((cos, idx) => {
-          const unlocked = totalStars >= cos.unlockStars && completedCount >= cos.unlockCompleted;
-          const active = save.selectedCosmetic === cos.id;
-          return (
-            <button
-              key={cos.id}
-              disabled={!unlocked}
-              onClick={() => onSelectCosmetic(cos.id)}
-              style={
-                {
-                  '--stagger-i': idx,
-                  '--card-tilt': idx % 2 === 0 ? '-1.4deg' : '1.4deg',
-                } as React.CSSProperties
-              }
-              className={`fx-card-in world-parchment-card flex flex-col items-center p-4 text-center ${
-                active ? '!bg-[#FFF3BF] ring-4 ring-[#FFC72C]' : ''
-              } disabled:opacity-70`}
-            >
-              <img
-                src={cosmeticIconSrc[cos.id] ?? './assets/ui/orb_star.png?v=3'}
-                alt={cos.name}
-                draggable={false}
-                className={`mb-2 h-16 w-16 select-none object-contain drop-shadow-[0_4px_6px_rgba(35,25,66,0.3)] ${
-                  unlocked ? '' : 'grayscale opacity-65'
-                }`}
-              />
-              <div className="font-display text-sm font-bold text-[#231942]">{cos.name}</div>
-              <div className={`text-[11px] font-bold mt-1 ${active ? 'text-[#169B4D]' : 'text-[#5A4A82]'}`}>
-                {unlocked ? (active ? 'Equipped ✓' : 'Equip') : cos.unlockRule}
-              </div>
-            </button>
-          );
-        })}
-      </div>,
+      <CharacterRoom save={save} onSelectCompanion={onSelectCompanion}
+        onSelectCosmetic={onSelectCosmetic} onRewardCompanion={onRewardCompanion} onNavigate={onNavigate} />,
     );
   }
 
   if (route === 'achievements') {
-    const achOrbMap: Record<string, { orb?: OrbKind; badge?: PuzzleModeId }> = {
-      first_aha: { orb: 'sprout' },
-      curious_ten: { orb: 'gem' },
-      fifty_sparks: { orb: 'crown' },
-      world_traveler: { badge: 'puzzle_train' },
-      all_worlds: { orb: 'crown' },
-      star_collector: { orb: 'star' },
-      no_rush_zen: { orb: 'heart' },
-      daily_spark: { orb: 'flame' },
-      streak_3: { orb: 'flame' },
-      hint_learner: { orb: 'glasses' },
-      tower_architect: { badge: 'number_tower' },
-      sharp_detective: { badge: 'little_detective' },
-    };
     return renderFramedModal(
-      locale === 'id-ID' ? 'PENCAPAIAN' : 'QUESTS',
+      locale === 'id-ID' ? 'LENCANA' : 'BADGES',
       'gold',
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {ACHIEVEMENTS.map((a, idx) => {
-          const done = save.unlockedAchievements.includes(a.id);
-          const meta = achOrbMap[a.id];
-          return (
-            <div
-              key={a.id}
-              style={{ '--stagger-i': idx } as React.CSSProperties}
-              className={`fx-card-in game-slot flex items-center justify-between gap-3 p-3.5 ${
-                done ? 'bg-[#E5FCEF] border-[#25AE28]' : 'opacity-85'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className={`shrink-0 ${done ? '' : 'grayscale opacity-65'}`}>
-                  {meta?.badge ? (
-                    <GameWorldBadge mode={meta.badge} size={46} />
-                  ) : (
-                    <GameOrbIcon kind={meta?.orb ?? 'star'} size={44} />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-[#231942] leading-tight">
-                    {t(locale, a.titleKey)}
-                  </div>
-                  <p className="text-xs font-semibold text-[#5A4A82] mt-0.5 leading-snug">
-                    {t(locale, a.descKey)}
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`text-xs font-extrabold tabular-nums shrink-0 ${
-                  done ? 'text-[#169B4D]' : 'text-[#7B45CC]'
-                }`}
-              >
-                {done ? '✓' : `+${a.rewardXp} XP`}
-              </span>
-            </div>
-          );
-        })}
-      </div>,
+      <AchievementGallery save={save} />,
     );
   }
 
   if (route === 'history') {
+    const playStyleLabels: Record<PlayStyle, string> = {
+      adventure: 'hub.adventure',
+      quick: 'hub.quick_play',
+      daily: 'hub.daily_puzzle',
+      mixed: 'hub.mixed',
+      zen: 'hub.zen',
+      challenge: 'hub.challenge',
+      practice: 'hub.practice',
+    };
+    const dateFormat = new Intl.DateTimeFormat(locale, {
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
     return renderFramedModal(
       locale === 'id-ID' ? 'RIWAYAT' : 'HISTORY',
       'mint',
-      <div className="space-y-2">
+      <div className="history-content">
+        <div className="history-summary">
+          <div className="history-summary-icon">
+            <img src="./assets/ui/daily_calendar.png?v=3" alt="" aria-hidden="true" draggable={false} />
+          </div>
+          <div className="history-summary-detail">
+            <strong className="tabular-nums">{completedCount.toLocaleString(locale)}</strong>
+            <span>{t(locale, 'history.completed')}</span>
+          </div>
+        </div>
         {save.history.length === 0 ? (
-          <p className="game-slot p-4 text-sm font-semibold text-[#5A4A82]">
-            {locale === 'id-ID'
-              ? 'Belum ada puzzle yang diselesaikan.'
-              : 'Complete a puzzle to start your log.'}
-          </p>
+          <div className="history-empty">
+            <img className="history-empty-art" src="./assets/ui/journey/history_book.webp" alt="" aria-hidden="true" draggable={false} />
+            <h3>{t(locale, 'history.empty_title')}</h3>
+            <p>{t(locale, 'history.empty_body')}</p>
+            <button type="button" className="game-btn game-btn-purple history-play" onClick={() => onNavigate('hub')}>
+              <img src="./assets/ui/cosmetics/puzzle_piece.webp" alt="" aria-hidden="true" draggable={false} />
+              <span className="game-text-outline">{t(locale, 'history.play')}</span>
+            </button>
+          </div>
         ) : (
-          save.history.map((h) => (
-            <div
-              key={h.id}
-              className="game-slot flex items-center justify-between px-4 py-3 text-sm tabular-nums"
-            >
-              <div>
-                <span className="font-display font-bold text-[#231942]">
-                  {t(locale, WORLD_BY_ID[h.mode].nameKey)} #{h.levelNumber}
-                </span>
-                <span className="ml-2 text-xs font-semibold text-[#5A4A82]">
-                  {h.difficulty} · {h.playStyle}
-                </span>
-              </div>
-              <div className="inline-flex items-center gap-1 font-extrabold text-[#D68600]">
-                <GameStarIcon size={16} />
-                {h.stars} · {h.score}
-              </div>
-            </div>
-          ))
+          <div className="history-list">
+            {save.history.length >= 120 && <p className="history-list-note">{t(locale, 'history.recent_limit')}</p>}
+            {save.history.map((h) => (
+              <article key={h.id} className="history-entry">
+                <div className="history-entry-art">
+                  <GameWorldBadge mode={h.mode} size={56} />
+                </div>
+                <div className="history-entry-detail">
+                  <h3>{t(locale, WORLD_BY_ID[h.mode].nameKey)}</h3>
+                  <p>{t(locale, 'stats.level')} {h.levelNumber} · {t(locale, `difficulty.${h.difficulty}`)}</p>
+                  <p>{t(locale, playStyleLabels[h.playStyle])}</p>
+                  {Number.isFinite(h.completedAt) && <time dateTime={new Date(h.completedAt).toISOString()}>{dateFormat.format(h.completedAt)}</time>}
+                  <div className="history-entry-results tabular-nums">
+                    <span className="history-entry-stars"><GameStarIcon size={20} /> {h.stars}/3</span>
+                    <span>{t(locale, 'stats.score')} <strong>{h.score.toLocaleString(locale)}</strong></span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
         )}
       </div>,
     );
   }
 
   if (route === 'leaderboards') {
+    const records = WORLDS.map((world) => ({
+      world,
+      best: Object.entries(save.levelProgress)
+        .filter(([key]) => key.startsWith(`${world.id}:`))
+        .reduce((max, [, record]) => Math.max(max, record.bestScore), 0),
+    }));
+    const bestScore = records.reduce((max, record) => Math.max(max, record.best), 0);
     return renderFramedModal(
       locale === 'id-ID' ? 'REKOR LOKAL' : 'RECORDS',
       'gold',
-      <div className="space-y-3">
-        <div className="game-slot p-4 text-xs font-semibold text-[#5A4A82]">
-          {locale === 'id-ID'
-            ? 'Papan skor online Google Play Games dinonaktifkan di balik feature flag sampai kredensial konsol diatur. Tidak ada pemain atau skor fiktif.'
-            : 'Global Google Play Games leaderboards are disabled behind a feature flag until Play Console credentials exist. Zero fake players or scores.'}
+      <div className="records-content">
+        <div className="records-summary">
+          <div className="records-summary-art">
+            <img src="./assets/ui/victory_trophy.png?v=3" alt="" aria-hidden="true" draggable={false} />
+          </div>
+          <div className="records-summary-detail">
+            <h3>{t(locale, 'records.best_score')}</h3>
+            <div className="records-best-value tabular-nums">
+              <strong>{bestScore.toLocaleString(locale)}</strong>
+              <span>{t(locale, 'records.points')}</span>
+            </div>
+          </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 tabular-nums">
-          {WORLDS.map((w) => {
-            const entries = Object.entries(save.levelProgress).filter(([k]) =>
-              k.startsWith(`${w.id}:`),
-            );
-            const best = entries.reduce((m, [, r]) => Math.max(m, r.bestScore), 0);
-            return (
-              <div
-                key={w.id}
-                className="game-slot flex items-center justify-between px-3.5 py-2.5 text-sm font-bold"
-              >
-                <span className="flex items-center gap-2">
-                  <GameWorldBadge mode={w.id} size={34} />
-                  {t(locale, w.nameKey)}
-                </span>
-                <span className="font-mono text-[#169B4D]">{best} pts</span>
+        <p className="records-note">
+          <span className="journey-disclaimer-icon" aria-hidden="true">i</span>
+          <span>{t(locale, 'records.local_note')}</span>
+        </p>
+        <div className="records-list">
+          {records.map(({ world, best }) => (
+            <div key={world.id} className="records-row">
+              <div className="records-world-icon">
+                <GameWorldBadge mode={world.id} size={58} />
               </div>
-            );
-          })}
+              <h3>{t(locale, world.nameKey)}</h3>
+              <div className={`records-score tabular-nums ${bestScore > 0 && best === bestScore ? 'records-score-gold' : ''}`}>
+                <strong>{best.toLocaleString(locale)}</strong>
+                <span>{t(locale, 'records.points')}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>,
     );
@@ -1113,7 +1097,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
         <div className="game-slot p-4">
           <label className="block">
             <span className="text-xs font-extrabold text-[#5A4A82]">
-              {locale === 'id-ID' ? 'NAMA PEMAIN' : 'PLAYER NAME'}
+              {t(locale, 'profile.player_name')}
             </span>
             <input
               type="text"
@@ -1126,15 +1110,15 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
         </div>
         <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
           <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">STARS</div>
+            <div className="text-[11px] font-bold text-[#5A4A82]">{t(locale, 'stats.stars').toUpperCase()}</div>
             <div className="font-display text-2xl font-bold text-[#D68600]">{totalStars}</div>
           </div>
           <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">SOLVED</div>
+            <div className="text-[11px] font-bold text-[#5A4A82]">{t(locale, 'stats.solved').toUpperCase()}</div>
             <div className="font-display text-2xl font-bold text-[#169B4D]">{completedCount}</div>
           </div>
           <div className="game-slot p-3">
-            <div className="text-[11px] font-bold text-[#5A4A82]">SCORE</div>
+            <div className="text-[11px] font-bold text-[#5A4A82]">{t(locale, 'stats.score').toUpperCase()}</div>
             <div className="font-display text-2xl font-bold text-[#166BC2]">{save.totalScore}</div>
           </div>
         </div>
@@ -1144,7 +1128,7 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
         >
           <Download className="h-4 w-4" />
           <span className="game-text-outline-sm">
-            {locale === 'id-ID' ? 'Ekspor Save JSON' : 'Export Save JSON'}
+            {locale === 'id-ID' ? 'Simpan cadangan progres' : 'Back up progress'}
           </span>
         </button>
       </div>,
@@ -1153,195 +1137,193 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
 
   if (route === 'settings') {
     const s = save.settings;
-    const ToggleRow: React.FC<{
-      label: string;
-      checked: boolean;
-      onChange: (v: boolean) => void;
-    }> = ({ label, checked, onChange }) => (
-      <label className="game-slot flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
-        <span className="text-sm font-bold text-[#231942]">{label}</span>
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-5 w-5 accent-[#20C85E]"
-        />
-      </label>
-    );
-
+    const accessibility: { label: string; key: 'reducedMotion' | 'highContrast' | 'colorblindPatterns' | 'largeText' | 'showTimer' | 'leftHandedHud' }[] = [
+      { label: 'settings.reduced_motion', key: 'reducedMotion' },
+      { label: 'settings.high_contrast', key: 'highContrast' },
+      { label: 'settings.colorblind', key: 'colorblindPatterns' },
+      { label: 'settings.large_text', key: 'largeText' },
+      { label: 'settings.show_timer', key: 'showTimer' },
+      { label: 'settings.left_handed', key: 'leftHandedHud' },
+    ];
     return renderFramedModal(
       locale === 'id-ID' ? 'PENGATURAN' : 'SETTINGS',
       'purple',
-      <div className="space-y-4">
-        <div className="game-slot p-4">
-          <div className="mb-2 text-xs font-extrabold text-[#5A4A82]">
-            {t(locale, 'settings.language').toUpperCase()}
-          </div>
-          <div className="flex flex-wrap gap-2">
+      <div className="settings-content">
+        <SettingsPanel title={t(locale, 'settings.language')} icon={<GameNavIcon kind="worlds" className="w-full h-full" />}>
+          <div className="settings-language-grid">
             {LOCALE_REGISTRY.filter((l) => l.status === 'complete').map((loc) => (
               <button
                 key={loc.code}
+                type="button"
                 onClick={() => onUpdateSettings({ locale: loc.code as LocaleCode })}
-                className={`game-btn rounded-xl px-4 py-2 text-sm font-bold ${
+                aria-pressed={s.locale === loc.code}
+                className={`game-btn settings-language-choice ${
                   s.locale === loc.code ? 'game-btn-gold' : 'game-btn-cream'
                 }`}
               >
-                <span className={s.locale === loc.code ? 'game-text-outline-sm' : ''}>
+                <span className={s.locale === loc.code ? 'game-text-outline-sm' : 'settings-language-label'}>
                   {loc.nativeLabel}
                 </span>
+                {s.locale === loc.code && <span className="settings-language-check" aria-hidden="true">✓</span>}
               </button>
             ))}
           </div>
-        </div>
+        </SettingsPanel>
 
-        <div className="game-slot p-4 space-y-2.5">
-          <div className="text-xs font-extrabold text-[#5A4A82]">
-            {t(locale, 'settings.audio').toUpperCase()}
+        <SettingsPanel title={t(locale, 'settings.audio')}
+          icon={<img src="./assets/ui/home/btn_music.png?v=3" alt="" draggable={false} />}>
+          <div className="settings-volumes">
+            <SettingsVolumeRow label={t(locale, 'settings.music')} value={s.musicVolume} onChange={(v) => onUpdateSettings({ musicVolume: v })} />
+            <SettingsVolumeRow label={t(locale, 'settings.sfx')} value={s.sfxVolume} onChange={(v) => onUpdateSettings({ sfxVolume: v })} />
           </div>
-          <label className="block text-sm font-bold">
-            <span className="flex justify-between tabular-nums">
-              <span>{t(locale, 'settings.music')}</span>
-              <span>{Math.round(s.musicVolume * 100)}%</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={s.musicVolume}
-              onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
-              className="w-full accent-[#20C85E]"
-            />
-          </label>
-          <label className="block text-sm font-bold">
-            <span className="flex justify-between tabular-nums">
-              <span>{t(locale, 'settings.sfx')}</span>
-              <span>{Math.round(s.sfxVolume * 100)}%</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={s.sfxVolume}
-              onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
-              className="w-full accent-[#20C85E]"
-            />
-          </label>
-        </div>
+          <SettingsToggleRow label={t(locale, 'settings.mute')} checked={s.muted} onChange={(v) => onUpdateSettings({ muted: v })} />
+          <SettingsToggleRow label={t(locale, 'settings.haptics')} checked={s.haptics} onChange={(v) => onUpdateSettings({ haptics: v })} />
+        </SettingsPanel>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <ToggleRow
-            label={t(locale, 'settings.mute')}
-            checked={s.muted}
-            onChange={(v) => onUpdateSettings({ muted: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.haptics')}
-            checked={s.haptics}
-            onChange={(v) => onUpdateSettings({ haptics: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.reduced_motion')}
-            checked={s.reducedMotion}
-            onChange={(v) => onUpdateSettings({ reducedMotion: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.high_contrast')}
-            checked={s.highContrast}
-            onChange={(v) => onUpdateSettings({ highContrast: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.colorblind')}
-            checked={s.colorblindPatterns}
-            onChange={(v) => onUpdateSettings({ colorblindPatterns: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.large_text')}
-            checked={s.largeText}
-            onChange={(v) => onUpdateSettings({ largeText: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.show_timer')}
-            checked={s.showTimer}
-            onChange={(v) => onUpdateSettings({ showTimer: v })}
-          />
-          <ToggleRow
-            label={t(locale, 'settings.left_handed')}
-            checked={s.leftHandedHud}
-            onChange={(v) => onUpdateSettings({ leftHandedHud: v })}
-          />
-        </div>
+        <SettingsPanel title={t(locale, 'settings.accessibility')}
+          icon={<img src="./assets/ui/journey/accessibility.webp" alt="" draggable={false} />}>
+          <SettingsToggleRow label={locale==='id-ID'?'Dialog otomatis karakter':'Automatic hero dialogue'} checked={s.companionDialogue!==false} onChange={(v)=>onUpdateSettings({companionDialogue:v})}/>
+          {accessibility.map(({ label, key }) => (
+            <SettingsToggleRow key={key} label={t(locale, label)} checked={s[key]} onChange={(v) => onUpdateSettings({ [key]: v })} />
+          ))}
+        </SettingsPanel>
 
-        <div className="flex flex-wrap gap-3 pt-2 pb-1">
-          <button
-            type="button"
-            onClick={() => onNavigate('privacy')}
-            className="game-btn game-btn-blue rounded-xl px-4 py-2.5 text-sm font-bold"
-          >
-            <span className="game-text-outline-sm inline-flex items-center gap-1.5">
-              <Shield className="h-4 w-4" /> {t(locale, 'settings.privacy')}
-            </span>
+        <SettingsPanel title={t(locale, 'settings.help_privacy')} icon={<GameLockShield size={37} />}>
+          <div className="settings-support-grid">
+            <button type="button" onClick={() => onNavigate('help')} className="game-btn game-btn-cream settings-support-button">
+              <HelpCircle aria-hidden="true" /><span>{t(locale, 'info.help')}</span>
+            </button>
+            <button type="button" onClick={() => onNavigate('about')} className="game-btn game-btn-cream settings-support-button">
+              <Info aria-hidden="true" /><span>{t(locale, 'info.about')}</span>
+            </button>
+            <button type="button" onClick={() => onNavigate('privacy')} className="game-btn game-btn-blue settings-support-button">
+              <Shield aria-hidden="true" /><span className="game-text-outline-sm">{t(locale, 'settings.privacy_short')}</span>
+            </button>
+          </div>
+          <button type="button" onClick={() => setResetConfirmOpen(true)} className="game-btn game-btn-red settings-delete">
+            <Trash2 aria-hidden="true" /><span className="game-text-outline-sm">{t(locale, 'settings.delete_data')}</span>
           </button>
-          <button
-            type="button"
-            onClick={onResetSave}
-            className="game-btn game-btn-red rounded-xl px-4 py-2.5 text-sm font-bold"
-          >
-            <span className="game-text-outline-sm inline-flex items-center gap-1.5">
-              <Trash2 className="h-4 w-4" /> {t(locale, 'settings.delete_data')}
-            </span>
+        </SettingsPanel>
+      </div>,
+    );
+  }
+
+  if (route === 'about') {
+    const mascot = './assets/ui/journey/about_mascot.webp';
+    const version = import.meta.env.VITE_PEEKAMIND_VERSION || '1.0';
+    const supportEmail = 'peekacube.puzzle@gmail.com';
+    const facts = [
+      { label: t(locale, 'about.worlds'), value: WORLDS.length, icon: <GameNavIcon kind="worlds" className="w-full h-full" /> },
+      { label: t(locale, 'about.levels'), value: WORLDS.reduce((sum, world) => sum + world.totalLevels, 0), icon: <img src="./assets/ui/badge_number_tower.png?v=3" alt="" draggable={false} /> },
+      { label: t(locale, 'about.difficulty'), value: DIFFICULTY_TIERS.length, icon: <img src="./assets/ui/icon_medal.png?v=3" alt="" draggable={false} /> },
+      { label: t(locale, 'about.characters'), value: COMPANIONS.length, icon: <img src={mascot} alt="" draggable={false} /> },
+    ];
+    return renderFramedModal(
+      locale === 'id-ID' ? 'TENTANG' : 'ABOUT',
+      'purple',
+      <div className="about-content">
+        <div className="about-hero">
+          <div className="about-logo"><PeekamindLogo locale={locale} mascotSrc={mascot} /></div>
+          <p className="about-tagline">{t(locale, 'app.tagline')}</p>
+          <span className="about-version">{t(locale, 'about.version')} {version}</span>
+        </div>
+        <div className="about-facts">
+          {facts.map((item) => (
+            <div key={item.label} className="about-fact">
+              <span className="about-fact-icon" aria-hidden="true">{item.icon}</span>
+              <div className="about-fact-detail">
+                <strong className="tabular-nums">{item.value.toLocaleString(locale)}</strong>
+                <span>{item.label}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="about-support">
+          <img src="./assets/ui/journey/about_mail.webp" alt="" aria-hidden="true" draggable={false} />
+          <div className="about-support-detail">
+            <h3>{t(locale, 'info.support')}</h3>
+            <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
+          </div>
+        </div>
+        <div className="about-actions">
+          <button type="button" className="game-btn game-btn-green journey-action" onClick={() => onNavigate('shop')}>
+            <img src="./assets/ui/icon_coins.png?v=3" alt="" aria-hidden="true" draggable={false} />
+            <span className="game-text-outline">{t(locale, 'info.shop')}</span>
+          </button>
+          <button type="button" className="game-btn game-btn-gold journey-action" onClick={() => onNavigate('credits')}>
+            <img src="./assets/ui/journey/about_book.webp" alt="" aria-hidden="true" draggable={false} />
+            <span className="game-text-outline">{t(locale, 'info.licenses')}</span>
+          </button>
+          <button type="button" className="game-btn game-btn-purple journey-action" onClick={() => onNavigate('help')}>
+            <img src="./assets/ui/journey/about_help.webp" alt="" aria-hidden="true" draggable={false} />
+            <span className="game-text-outline">{t(locale, 'info.help')}</span>
           </button>
         </div>
       </div>,
     );
   }
 
+  if (route === 'shop') {
+    return renderFramedModal(
+      locale === 'id-ID' ? 'TOKO' : 'SHOP',
+      'gold',
+      <ShopScreen save={save} onNavigate={onNavigate} onSelectCompanion={onSelectCompanion} onRewardCompanion={onRewardCompanion} debugShop={debugShop} onDebugShopChange={onDebugShopChange} />,
+    );
+  }
+
+  if (route === 'credits') {
+    return renderFramedModal(
+      locale === 'id-ID' ? 'LISENSI' : 'LICENSES',
+      'gold',
+      <div className="license-notices" aria-label={t(locale, 'info.licenses')}>
+        <pre>{thirdPartyNotices}</pre>
+      </div>,
+    );
+  }
+
+  if (route === 'help') {
+    const tips = [
+      { id: 'world', image: '', frame: 'green' },
+      { id: 'puzzle', image: './assets/ui/badge_number_tower.png?v=3', frame: 'red' },
+      { id: 'hint', image: './assets/ui/journey/about_help.webp', frame: 'gold' },
+      { id: 'lives', image: './assets/ui/orb_heart.png?v=3', frame: 'purple' },
+    ];
+    return renderFramedModal(
+      locale === 'id-ID' ? 'BANTUAN' : 'HELP',
+      'gold',
+      <div className="help-collection">
+        <h3 className="help-intro">{t(locale, 'help.intro')}</h3>
+        {tips.map(tip => (
+          <article className="help-card" key={tip.id}>
+            <div className="help-card-art" aria-hidden="true">
+              <img src={`./assets/ui/card_frame_${tip.frame}.png?v=3`} alt="" draggable={false} className="help-card-frame" />
+              {tip.id === 'world'
+                ? <GameNavIcon kind="worlds" className="help-card-icon" />
+                : <img src={tip.image} alt="" draggable={false} className="help-card-icon" />}
+            </div>
+            <div className="help-card-copy">
+              <h4>{t(locale, `help.${tip.id}.title`)}</h4>
+              <p>{t(locale, `help.${tip.id}.body`)}</p>
+            </div>
+          </article>
+        ))}
+        <button type="button" className="game-btn game-btn-green help-replay" onClick={() => onNavigate('onboarding')}>
+          <BookOpen size={22} aria-hidden="true" />
+          <span className="game-text-outline-sm">{t(locale, 'help.replay')}</span>
+        </button>
+      </div>,
+    );
+  }
+
   const infoContent = {
-    help: {
-      title: locale === 'id-ID' ? 'BANTUAN' : 'HELP',
-      body: (
-        <div className="space-y-3 text-sm font-semibold text-[#231942]">
-          <p className="game-slot p-3.5">
-            {locale === 'id-ID'
-              ? 'Seret ruang 3D untuk memutar kamera dan mengamati setiap objek dari berbagai sisi.'
-              : 'Drag the 3D scene to orbit around every miniature world and inspect hidden angles.'}
-          </p>
-          <p className="game-slot p-3.5">
-            {locale === 'id-ID'
-              ? 'Seluruh 4 tingkat petunjuk selalu gratis tanpa iklan paksa.'
-              : 'All 4 guided hint tiers are always free without forced ads.'}
-          </p>
-          <button
-            onClick={() => onNavigate('onboarding')}
-            className="game-btn game-btn-green inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 font-bold"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span className="game-text-outline-sm">
-              {locale === 'id-ID' ? 'Putar Ulang Pengenalan' : 'Replay Onboarding'}
-            </span>
-          </button>
-        </div>
-      ),
-    },
     privacy: {
       title: locale === 'id-ID' ? 'PRIVASI' : 'PRIVACY',
       body: (
         <div className="space-y-2.5 text-sm font-semibold text-[#231942]">
-          <p className="game-slot p-3.5">
-            <strong>Local-First:</strong> All progress, stars, streaks, and settings live locally on
-            your device inside versioned storage.
-          </p>
-          <p className="game-slot p-3.5">
-            <strong>Zero Psychological Profiling:</strong> We never claim clinical IQ scores or
-            collect sensitive health data.
-          </p>
-          <p className="game-slot p-3.5">
-            <strong>Feature Flags:</strong> AdMob ({String(FEATURE_FLAGS.adMobEnabled)}), Play
-            Billing ({String(FEATURE_FLAGS.playBillingEnabled)}), Play Games (
-            {String(FEATURE_FLAGS.googlePlayGamesEnabled)}).
-          </p>
-          <button onClick={onResetSave} className="game-btn game-btn-red rounded-xl px-4 py-2 text-xs font-bold">
+          <p className="game-slot p-3.5"><strong>{t(locale, 'info.privacy_local_title')}:</strong> {t(locale, 'info.privacy_local_body')}</p>
+          <p className="game-slot p-3.5"><strong>{t(locale, 'info.privacy_profile_title')}:</strong> {t(locale, 'info.privacy_profile_body')}</p>
+          <p className="game-slot p-3.5"><strong>{t(locale, 'info.privacy_flags_title')}:</strong> {t(locale, 'info.privacy_flags_body')}</p>
+          <button onClick={() => setResetConfirmOpen(true)} className="game-btn game-btn-red rounded-xl px-4 py-2 text-xs font-bold">
             <span className="game-text-outline-sm">
               {locale === 'id-ID' ? 'Hapus Semua Data Lokal' : 'Delete All Local Data'}
             </span>
@@ -1354,46 +1336,30 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
       body: (
         <div className="space-y-2.5 text-sm font-semibold text-[#231942]">
           <p className="game-slot p-3.5">
-            <strong>Peekamind: 3D Brain Puzzle</strong> — “A Little Smarter. A Little Happier.
-            Every Day.”
+            <strong>Peekamind: {t(locale, 'app.subtitle')}</strong> — “{t(locale, 'app.tagline')}”
           </p>
           <p className="game-slot p-3.5">
-            10 miniature 3D worlds, 300 validated levels across 6 tiers, 5 expressive cube
-            companions, zero dark patterns.
+            {t(locale, 'info.about_body')}
           </p>
           <p className="game-slot p-3.5 text-xs text-[#5A4A82]">
-            Version 1.0.0 · Support: peekacube.puzzle@gmail.com
-          </p>
-        </div>
-      ),
-    },
-    credits: {
-      title: 'CREDITS',
-      body: (
-        <div className="space-y-2 text-sm font-semibold text-[#231942]">
-          <p className="game-slot p-3">
-            Three.js (MIT) · React & Tailwind CSS (MIT) · Lucide Icons (ISC)
-          </p>
-          <p className="game-slot p-3">
-            100% procedural Web Audio synthesis & procedural PBR textures.
+            {t(locale, 'info.version_support')}
           </p>
         </div>
       ),
     },
     feedback: {
-      title: 'SUPPORT',
+      title: t(locale, 'info.support'),
       body: (
         <p className="game-slot p-4 text-sm font-semibold text-[#231942]">
-          Contact: peekacube.puzzle@gmail.com
+          {t(locale, 'info.contact')}
         </p>
       ),
     },
     shop: {
-      title: 'SHOP',
+      title: t(locale, 'info.shop'),
       body: (
         <p className="game-slot p-4 text-sm font-semibold text-[#231942]">
-          All 10 worlds, 300 levels, and 4 hint tiers are free. Play Billing is disabled behind a
-          feature flag until store product IDs are configured.
+          {t(locale, 'info.shop_body')}
         </p>
       ),
     },
@@ -1410,25 +1376,19 @@ export const MenuScreens: React.FC<MenuScreensProps> = ({
           onClick={() => onNavigate('help')}
           className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1"
         >
-          <HelpCircle className="h-3.5 w-3.5" /> Help
-        </button>
-        <button
-          onClick={() => onNavigate('credits')}
-          className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1"
-        >
-          <Info className="h-3.5 w-3.5" /> Credits
+          <HelpCircle className="h-3.5 w-3.5" /> {t(locale, 'info.help')}
         </button>
         <button
           onClick={() => onNavigate('shop')}
           className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1"
         >
-          <ShoppingBag className="h-3.5 w-3.5" /> Shop
+          <ShoppingBag className="h-3.5 w-3.5" /> {t(locale, 'info.shop')}
         </button>
         <button
           onClick={() => onNavigate('history')}
           className="game-btn game-btn-cream rounded-xl px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1"
         >
-          <Clock className="h-3.5 w-3.5" /> History
+          <Clock className="h-3.5 w-3.5" /> {t(locale, 'info.history')}
         </button>
       </div>
     </div>,

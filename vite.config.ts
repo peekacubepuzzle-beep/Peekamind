@@ -5,8 +5,15 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const androidGradle = path.resolve(import.meta.dirname, 'android/app/build.gradle');
+  const nativeVersion = fs.existsSync(androidGradle)
+    ? fs.readFileSync(androidGradle, 'utf8').match(/\bversionName\s+["']([^"']+)["']/)?.[1]
+    : undefined;
   return {
     base: './',
+    define: {
+      'import.meta.env.VITE_PEEKAMIND_VERSION': JSON.stringify(nativeVersion || '1.0'),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -20,12 +27,16 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const projectDir = import.meta.dirname;
+          const distDir = path.resolve(projectDir, 'dist');
+          const srcAssets = path.resolve(projectDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          // AI Studio screenshots and prompt references are project notes, not game assets.
+          // Keep the 32 MB source folder out of mobile/web production packages.
+          fs.rmSync(path.resolve(distDir, 'assets/aistudio'), {recursive: true, force: true});
         },
       },
     ],
@@ -37,7 +48,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

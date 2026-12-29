@@ -6,6 +6,7 @@ export function generateCubeFactory(
   levelNumber: number,
   locale: LocaleCode = 'en-US',
   customSeed?: number,
+  procedural = false,
 ): PuzzleInstance {
   const seed = customSeed ?? hashString(`cube_factory:${levelNumber}`);
   const rng = createSeededRng(seed);
@@ -16,32 +17,34 @@ export function generateCubeFactory(
   let add = 0;
   let mode: 'linear' | 'square' | 'step' = 'linear';
   let ruleLabel = '';
+  const inputWord = isId ? 'masukan' : 'input';
+  const outputWord = isId ? 'keluaran' : 'output';
 
   if (difficulty === 'Beginner') {
     mul = 1;
     add = randInt(rng, 2, 7);
-    ruleLabel = `output = input + ${add}`;
+    ruleLabel = `${outputWord} = ${inputWord} + ${add}`;
   } else if (difficulty === 'Easy') {
     mul = randInt(rng, 2, 3);
     add = 0;
-    ruleLabel = `output = input × ${mul}`;
+    ruleLabel = `${outputWord} = ${inputWord} × ${mul}`;
   } else if (difficulty === 'Medium') {
     mul = randInt(rng, 2, 4);
     add = randInt(rng, 1, 5);
-    ruleLabel = `output = ${mul} × input + ${add}`;
+    ruleLabel = `${outputWord} = ${mul} × ${inputWord} + ${add}`;
   } else if (difficulty === 'Hard') {
     mul = randInt(rng, 2, 4);
     add = -randInt(rng, 1, 4);
-    ruleLabel = `output = ${mul} × input − ${Math.abs(add)}`;
+    ruleLabel = `${outputWord} = ${mul} × ${inputWord} − ${Math.abs(add)}`;
   } else if (difficulty === 'Expert') {
     mode = 'square';
     add = randInt(rng, 1, 6);
-    ruleLabel = `output = input² + ${add}`;
+    ruleLabel = `${outputWord} = ${inputWord}² + ${add}`;
   } else {
     mode = 'step';
     mul = randInt(rng, 2, 3);
     add = randInt(rng, 1, 4);
-    ruleLabel = `output = input × (input + ${mul}) + ${add}`;
+    ruleLabel = `${outputWord} = ${inputWord} × (${inputWord} + ${mul}) + ${add}`;
   }
 
   const evalFn = (x: number): number => {
@@ -50,8 +53,10 @@ export function generateCubeFactory(
     return mul * x + add;
   };
 
-  const sampleInputs = difficulty === 'Beginner' ? [2, 4, 6] : [2, 3, 5];
-  const testInput = difficulty === 'Beginner' ? 8 : randInt(rng, 6, 8);
+  const sampleInputs = procedural
+    ? [randInt(rng, 2, 3), 4, randInt(rng, 5, 6)]
+    : difficulty === 'Beginner' ? [2, 4, 6] : [2, 3, 5];
+  const testInput = procedural ? randInt(rng, 7, 12) : difficulty === 'Beginner' ? 8 : randInt(rng, 6, 8);
   const examples = sampleInputs.map((x) => ({ input: x, output: evalFn(x) }));
   const answer = evalFn(testInput);
 
@@ -76,30 +81,36 @@ export function generateCubeFactory(
     difficulty,
     title: isId ? `Pabrik Cube #${levelNumber}` : `Cube Factory #${levelNumber}`,
     prompt: isId
-      ? `Jika input = ${testInput}, berapa output yang keluar dari mesin?`
+      ? `Jika masukan = ${testInput}, berapa hasil yang keluar dari mesin?`
       : `If input = ${testInput}, what output rolls out of the factory machine?`,
     interaction: 'slot_fill',
     choices,
     correctAnswer: String(answer),
     hints: isId
       ? [
-          `Bandingkan perubahan angka input ke output pada tiga contoh.`,
-          `Cek apakah nilainya hanya ditambah, dikali, atau dikuadratkan.`,
-          `Aturan mesin: ${ruleLabel}.`,
-          `Masukkan ${testInput} ke aturan → hasil = ${answer}.`,
+          `Bandingkan setiap angka masukan dengan keluaran pada contoh mesin.`,
+          mode === 'linear'
+            ? `Perhatikan perubahan keluaran ketika masukan berubah. Cari hubungan yang tetap antara perubahan keduanya.`
+            : `Bandingkan pola pertumbuhan keluaran dengan perubahan masukan; pertimbangkan perkalian masukan dengan dirinya sendiri.`,
+          mode === 'linear'
+            ? `Gunakan dua contoh untuk mencari faktor pengali. Periksa apakah masih ada penyesuaian tetap pada keluaran.`
+            : `Coba kurangi hasil dugaanmu dari keluaran contoh dan periksa pola sisa sebelum memasukkan angka baru.`,
         ]
       : [
-          `Compare each input against its output across the three examples.`,
-          `Test whether the machine adds, multiplies, or squares the cube.`,
-          `Machine formula: ${ruleLabel}.`,
-          `Plug in ${testInput} → output is ${answer}.`,
+          `Compare each input with its output in the machine examples.`,
+          mode === 'linear'
+            ? `Watch how the output changes when the input changes. Look for a steady relationship between those changes.`
+            : `Compare output growth with input growth; consider multiplying an input by itself.`,
+          mode === 'linear'
+            ? `Use two examples to find a multiplier. Check whether the output also needs a constant adjustment.`
+            : `Subtract your proposed intermediate result from each sample output and check the remaining pattern before using the new input.`,
         ],
     explanation: isId
       ? `Mesin menggunakan aturan ${ruleLabel}. Dengan input ${testInput}, hasilnya ${answer}.`
       : `The machine applies ${ruleLabel}. For input ${testInput}, the result is ${answer}.`,
     visualSteps: [
       ...examples.map((e) => `${e.input} → ${e.output}`),
-      `Rule: ${ruleLabel}`,
+      `${isId ? 'Aturan' : 'Rule'}: ${ruleLabel}`,
       `${testInput} → ${answer}`,
     ],
     scoringRule: {

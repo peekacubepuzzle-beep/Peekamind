@@ -1,31 +1,49 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, Play, Sparkles } from 'lucide-react';
+import { Home, Play } from 'lucide-react';
 import { audioManager } from './core/audioManager';
 import {
-  FEATURE_FLAGS,
   GENTLE_RETRY_PHRASES_EN,
   GENTLE_RETRY_PHRASES_ID,
   POSITIVE_WIN_PHRASES_EN,
   POSITIVE_WIN_PHRASES_ID,
   WORLD_BY_ID,
+  COMPANIONS,
 } from './core/catalog';
 import { getLocaleDir, t } from './core/i18n';
 import {
   clearLocalSave,
   getPlayerLevel,
+  getCompletedCount,
   getTotalStars,
+  isCompanionUnlocked,
+  isCosmeticUnlocked,
   loadSave,
   persistSave,
   recordLevelCompletion,
 } from './core/saveManager';
+import {
+  hideMenuTestBanner,
+  initializeTestAds,
+  isAndroidAdMobAvailable,
+  showMenuTestBanner,
+  showTestInterstitial,
+  showTestRewardedAd,
+} from './core/adMob';
+import { INTERSTITIAL_EVERY_COMPLETIONS } from './core/adMobConfig';
+import { debugPurchaseStatus, type DebugPurchaseState } from './core/debugPurchase';
 import { getTodayDateKey } from './core/rng';
+import { MAX_PUZZLE_LIVES, puzzleLives } from './core/puzzleLives';
+import { brainRotation } from './core/brainRotation';
+import { BrainChallenge, type BrainChallengeSnapshot } from './core/brainChallenge';
+import { NoLivesDialog } from './components/PuzzleLives';
+import { ANSWER_ADS_REQUIRED, HINT_TIERS, emptyHintProgress, isAnswerUnlocked, puzzleHints, type HintRewardKind } from './core/puzzleHints';
+import { SolvedPuzzleWalkthrough } from './components/SolutionWalkthrough';
+import { HintDialog } from './components/HintDialog';
+import { PauseQuickActions } from './components/PauseQuickActions';
 import {
   calculateStarsAndScore,
-  evaluateAnswer,
-  generateDailyPuzzle,
-  generateMixedChallenge,
-  generatePuzzle,
-  getAdaptiveLevelRecommendation,
+  submitPuzzleAttempt,
+  CAMPAIGN_LEVELS_PER_MODE,
 } from './puzzles';
 import {
   AttemptSimulation,
@@ -39,25 +57,51 @@ import {
   SaveDataV1,
   ScreenRoute,
 } from './core/types';
+import { questionRotation } from './puzzles/rotation';
 import { GameHud } from './components/GameHud';
+import { LanguagePickerScreen } from './components/LanguagePickerScreen';
 import { MenuScreens } from './components/MenuScreens';
 import { PeekamindLogo } from './components/PeekamindLogo';
 import { UiFxLayer } from './components/UiFxLayer';
+import { applySceneAction, coinTotal, createSceneDraft, type SceneAction, type SceneDraft } from './core/sceneInteraction';
+import { createSceneTutorial, applyTutorialAction, type SceneTutorialSession } from './core/sceneTutorial';
+import { SceneTutorialOverlay } from './components/SceneTutorialOverlay';
+import { CompanionDirector, companionLine, getCompanionMemory, startCompanionAdventure, type CompanionCue, type CompanionEvent, type CompanionMemoryKey } from './core/companionAdventure';
+import { CompanionMessage } from './components/CompanionMemoryBook';
 import { PeekamindStage } from './scene/PeekamindStage';
 
 export default function App() {
   const [save, setSave] = useState<SaveDataV1>(() => loadSave());
-  const [route, setRoute] = useState<ScreenRoute>('title');
+  const [debugShop, setDebugShop] = useState<DebugPurchaseState>({ available: false, purchased: false });
+  const [debugSelected, setDebugSelected] = useState<CompanionId | null>(null);
+  useEffect(() => { let active = true; void debugPurchaseStatus().then(result => { if (active) setDebugShop(result); }); return () => { active = false; }; }, []);
+  const menuSave: SaveDataV1 = debugShop.available && debugShop.purchased
+    ? { ...save, adUnlockedCompanions: [...new Set([...(save.adUnlockedCompanions ?? []), 'lumi' as const])], selectedCompanion: debugSelected ?? save.selectedCompanion }
+    : save;
+  const effectiveCompanion = menuSave.selectedCompanion;
+  const [route, setRoute] = useState<ScreenRoute>(() => (save.onboardingDone ? 'title' : 'language'));
   const [selectedWorld, setSelectedWorld] = useState<PuzzleModeId>('number_tower');
   const [activePuzzle, setActivePuzzle] = useState<PuzzleInstance | null>(null);
   const [playStyle, setPlayStyle] = useState<PlayStyle>('adventure');
   const [isDailyRun, setIsDailyRun] = useState(false);
-  const [mixedQueue, setMixedQueue] = useState<PuzzleInstance[]>([]);
 
   const [paused, setPaused] = useState(false);
   const [hintsOpen, setHintsOpen] = useState(false);
-  const [hintsRevealed, setHintsRevealed] = useState(0);
+  const [hintProgress, setHintProgress] = useState(emptyHintProgress);
+  const [hintAdLoading, setHintAdLoading] = useState<HintRewardKind | null>(null);
+  const [hintAdError, setHintAdError] = useState(false);
+  const [rewardAdLoading, setRewardAdLoading] = useState(false);
+  const [adsReady, setAdsReady] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const [lives, setLives] = useState(MAX_PUZZLE_LIVES);
+  const [lifeAdError, setLifeAdError] = useState(false);
+  const [brainChallenge, setBrainChallenge] = useState<BrainChallengeSnapshot | null>(null);
+  const brainChallengeRef = useRef<BrainChallenge | null>(null);
+  // Refs close the same-frame double-tap gap before React can disable controls.
+  const attemptBusyRef = useRef(false);
+  const rewardBusyRef = useRef(false);
+  const sessionRef = useRef<{ puzzleId: string; completionId: string; companionId: CompanionId } | null>(null);
+  const completionSequenceRef = useRef(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [solved, setSolved] = useState(false);
   const [simulating, setSimulating] = useState(false);
@@ -70,31 +114,77 @@ export default function App() {
     stars: number;
     score: number;
     newAchievements: string[];
+    companionId: CompanionId;
+    newCompanionMemories: CompanionMemoryKey[];
     isNewBest: boolean;
   } | null>(null);
 
   // Interactive per-mode draft state
-  const [villageOrder, setVillageOrder] = useState<string[]>([]);
-  const [selectedVillager, setSelectedVillager] = useState<string | null>(null);
-  const [coinSum, setCoinSum] = useState(0);
-  const [coinHistory, setCoinHistory] = useState<number[]>([]);
+  const [sceneDraft, setSceneDraft] = useState(() => createSceneDraft());
+  const sceneDraftRef = useRef(sceneDraft);
+  const updateSceneDraft = useCallback((draft: SceneDraft) => {
+    sceneDraftRef.current = draft;
+    setSceneDraft(draft);
+  }, []);
+  const [tutorial, setTutorial] = useState<SceneTutorialSession | null>(null);
+  const tutorialRef = useRef<SceneTutorialSession | null>(null);
+  const updateTutorial = useCallback((next: SceneTutorialSession | null) => {
+    tutorialRef.current = next;
+    setTutorial(next);
+  }, []);
+  const { villageOrder, selectedVillager, coins: coinHistory } = sceneDraft;
+  const coinSum = coinTotal(sceneDraft);
 
   // 3D Stage signals
   const [reactionSignal, setReactionSignal] = useState<{ expr: ExpressionType; seq: number } | null>(null);
   const [attemptSim, setAttemptSim] = useState<AttemptSimulation | null>(null);
   const [confettiSignal, setConfettiSignal] = useState(0);
   const [cameraResetSignal, setCameraResetSignal] = useState(0);
+  const [sceneVisit, setSceneVisit] = useState(0);
   const seqRef = useRef(0);
   const simSeqRef = useRef(0);
   const simTimersRef = useRef<number[]>([]);
 
+  const directorRef = useRef<CompanionDirector | null>(null);
+  const dialogueEnabledRef = useRef(save.settings.companionDialogue !== false);
+  dialogueEnabledRef.current = save.settings.companionDialogue !== false;
+  const [companionCue, setCompanionCue] = useState<CompanionCue | null>(null);
+  const [companionSpeech, setCompanionSpeech] = useState<CompanionCue | null>(null);
+  const companionSpeechTimer = useRef<number | null>(null);
+  const clearCompanion = useCallback(() => {
+    if(companionSpeechTimer.current !== null) window.clearTimeout(companionSpeechTimer.current);
+    companionSpeechTimer.current = null;
+    directorRef.current = null;
+    setCompanionSpeech(null); setCompanionCue(null);
+  }, []);
+  const emitCompanion = useCallback((event: CompanionEvent, focus?:SceneAction) => {
+    const cue = directorRef.current?.emit(event, dialogueEnabledRef.current);
+    if (!cue) return;
+    setCompanionCue(focus ? {...cue,focus} : cue);
+    if(cue.text) {
+      if(companionSpeechTimer.current !== null) window.clearTimeout(companionSpeechTimer.current);
+      setCompanionSpeech(cue);
+      companionSpeechTimer.current = window.setTimeout(()=>{setCompanionSpeech(null);companionSpeechTimer.current=null;}, 5500);
+    }
+  }, []);
+  useEffect(()=>()=>{if(companionSpeechTimer.current!==null)window.clearTimeout(companionSpeechTimer.current);},[]);
+  useEffect(()=>{
+    directorRef.current?.interacted();
+  },[paused,hintsOpen,rewardAdLoading,simulating]);
+  useEffect(()=>{
+    // Reuse the game's existing one-second clock: at most one optional idle
+    // nudge per visit, never while a modal, reward, or tutorial is active.
+    if(route==='playing' && !tutorial && !paused && !hintsOpen && !solved && !simulating && lives>0 && !rewardAdLoading && !document.hidden) emitCompanion('thinking');
+  },[elapsedSec,route,tutorial,paused,hintsOpen,solved,simulating,lives,rewardAdLoading,emitCompanion]);
+  useEffect(()=>{
+    const resetIdle=()=>directorRef.current?.interacted();
+    document.addEventListener('visibilitychange',resetIdle);
+    return ()=>document.removeEventListener('visibilitychange',resetIdle);
+  },[]);
+  useEffect(()=>{if(save.settings.companionDialogue===false)setCompanionSpeech(null);},[save.settings.companionDialogue]);
+
   // Optional onboarding step
   const [onboardStep, setOnboardStep] = useState(0);
-
-  // Optional AI Deep-Reasoning Coach state
-  const [coachLoading, setCoachLoading] = useState(false);
-  const [coachText, setCoachText] = useState<string | null>(null);
-  const [coachError, setCoachError] = useState<string | null>(null);
 
   const locale = save.settings.locale;
 
@@ -104,6 +194,25 @@ export default function App() {
   }, []);
 
   useEffect(() => () => clearSimTimers(), [clearSimTimers]);
+
+  useEffect(() => {
+    let active = true;
+    void initializeTestAds().then((ready) => {
+      if (active) setAdsReady(ready);
+    });
+    return () => {
+      active = false;
+      void hideMenuTestBanner();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!adsReady) return;
+    // Keep the persistent banner inside the dedicated shop screen only.
+    // The core world, level, and settings menus retain their full viewport.
+    if (route === 'shop') void showMenuTestBanner();
+    else void hideMenuTestBanner();
+  }, [adsReady, route]);
 
   const triggerReaction = useCallback((expr: ExpressionType) => {
     seqRef.current += 1;
@@ -123,13 +232,25 @@ export default function App() {
 
   // Gameplay timer (gentle, optional)
   useEffect(() => {
-    if (route !== 'playing' || paused || solved) return;
+    if (route !== 'playing' || tutorial || paused || solved || lives === 0 || rewardAdLoading) return;
     const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => window.clearInterval(id);
-  }, [route, paused, solved]);
+  }, [route, tutorial, paused, solved, lives, rewardAdLoading]);
+
+  const cancelBrainChallenge = useCallback(() => {
+    brainChallengeRef.current?.cancel();
+    brainChallengeRef.current = null;
+    setBrainChallenge(null);
+  }, []);
 
   const exitToRoute = useCallback(
     (target: ScreenRoute) => {
+      if (rewardBusyRef.current) return;
+      cancelBrainChallenge();
+      sessionRef.current = null;
+      clearCompanion();
+      updateTutorial(null);
+      attemptBusyRef.current = false;
       clearSimTimers();
       setSimulating(false);
       setAttemptSim(null);
@@ -139,13 +260,16 @@ export default function App() {
       audioManager.playClick();
       setRoute(target);
     },
-    [clearSimTimers],
+    [clearSimTimers, cancelBrainChallenge, updateTutorial, clearCompanion],
   );
 
   // Keyboard shortcuts: Enter/Space to start on Title, Esc to close modals or pause during play
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (route === 'playing' && (lives === 0 || hintsOpen)) return; // handled by the native modal dialog
+        if (route === 'playing' && tutorialRef.current) { exitToRoute('levels'); return; }
+        if (rewardBusyRef.current) { e.preventDefault(); return; }
         if (hintsOpen) {
           audioManager.playClick();
           setHintsOpen(false);
@@ -159,80 +283,116 @@ export default function App() {
         e.preventDefault();
         audioManager.unlock();
         audioManager.playTransition();
-        setRoute(save.onboardingDone ? 'hub' : 'onboarding');
+        setRoute(save.onboardingDone ? 'hub' : 'language');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route, hintsOpen, resultModal, save.onboardingDone, exitToRoute]);
+  }, [route, hintsOpen, resultModal, save.onboardingDone, exitToRoute, lives]);
 
   const loadPuzzleInstance = useCallback(
     (puzzle: PuzzleInstance, style: PlayStyle, dailyFlag = false) => {
+      if (rewardBusyRef.current) return;
+      cancelBrainChallenge();
       clearSimTimers();
+      clearCompanion();
+      const companionId=effectiveCompanion;
+      const memory=getCompanionMemory(save,companionId);
+      directorRef.current=new CompanionDirector(companionId,puzzle.mode,locale,memory.solved,Date.now(),memory.lastCompletedWorld);
+      sessionRef.current = { puzzleId: puzzle.id, companionId, completionId: `run:${Date.now()}:${Math.random().toString(36).slice(2)}:${++completionSequenceRef.current}` };
+      attemptBusyRef.current = false;
+      const lifeRecord = puzzleLives.get(puzzle.id);
+      setLives(lifeRecord.lives);
+      setLifeAdError(false);
       setActivePuzzle(puzzle);
       setPlayStyle(style);
       setIsDailyRun(dailyFlag);
       setSelectedWorld(puzzle.mode);
       setPaused(false);
       setHintsOpen(false);
-      setHintsRevealed(0);
-      setAttempts(0);
+      setHintProgress(puzzleHints.get(puzzle.id));
+      setHintAdLoading(null);
+      setHintAdError(false);
+      setRewardAdLoading(false);
+      setAttempts(lifeRecord.wrongAttempts);
       setElapsedSec(0);
       setSolved(false);
       setSimulating(false);
       setAttemptSim(null);
       setFeedback(null);
       setResultModal(null);
-      setCoachText(null);
-      setCoachError(null);
-      setCoinSum(0);
-      setCoinHistory([]);
-      const vLen = puzzle.payload.villagers?.length ?? 0;
-      setVillageOrder(vLen ? Array(vLen).fill('') : []);
-      setSelectedVillager(puzzle.payload.villagers?.[0]?.id ?? null);
+      updateSceneDraft(createSceneDraft(puzzle));
+      updateTutorial(createSceneTutorial(puzzle, locale));
+      setSceneVisit(n => n + 1);
       setRoute('playing');
       audioManager.setWorldAmbience(WORLD_BY_ID[puzzle.mode].ambientNote);
       triggerReaction('curious');
     },
-    [clearSimTimers, triggerReaction],
+    [clearSimTimers, triggerReaction, cancelBrainChallenge, updateSceneDraft, updateTutorial, locale, clearCompanion, effectiveCompanion, save],
   );
 
   const handleStartLevel = useCallback(
     (mode: PuzzleModeId, levelNumber: number, style: PlayStyle, dailyFlag = false) => {
+      if (rewardBusyRef.current) return;
       audioManager.unlock();
       audioManager.playTransition();
-      const p = dailyFlag
-        ? generateDailyPuzzle(save.settings.locale)
-        : generatePuzzle(mode, levelNumber, save.settings.locale);
-      setMixedQueue([]);
+      const p = questionRotation.draw(save, { mode, level: levelNumber, style });
       loadPuzzleInstance(p, style, dailyFlag);
     },
-    [loadPuzzleInstance, save.settings.locale],
+    [loadPuzzleInstance, save],
   );
 
   const handleQuickPlay = useCallback(() => {
-    audioManager.unlock();
-    const recLvl = getAdaptiveLevelRecommendation(save, selectedWorld);
-    handleStartLevel(selectedWorld, recLvl, 'quick');
-  }, [handleStartLevel, save, selectedWorld]);
+    handleStartLevel(selectedWorld, 1, 'quick');
+  }, [handleStartLevel, selectedWorld]);
 
   const handleStartMixed = useCallback(() => {
-    audioManager.unlock();
-    const queue = generateMixedChallenge(save.settings.locale);
-    setMixedQueue(queue.slice(1));
-    loadPuzzleInstance(queue[0], 'mixed', false);
-  }, [loadPuzzleInstance, save.settings.locale]);
+    handleStartLevel(selectedWorld, 1, 'mixed');
+  }, [handleStartLevel, selectedWorld]);
+
+  const canInteractWithScene = useCallback(() => Boolean(
+    route === 'playing' && activePuzzle && sessionRef.current?.puzzleId === activePuzzle.id &&
+    !solved && !simulating && !paused && !hintsOpen && !attemptBusyRef.current &&
+    !rewardBusyRef.current && !brainChallengeRef.current && puzzleLives.get(activePuzzle.id).lives > 0
+  ), [route, activePuzzle, solved, simulating, paused, hintsOpen]);
+
+  const canEditAnswers = useCallback(() => !tutorialRef.current && canInteractWithScene(), [canInteractWithScene]);
 
   const handleSubmitAnswer = useCallback(
     (rawAnswer: string) => {
-      if (!activePuzzle || solved || simulating) return;
+      if (!activePuzzle || !canEditAnswers()) return;
+      attemptBusyRef.current = true;
       audioManager.unlock();
       clearSimTimers();
 
-      const nextAttempts = attempts + 1;
+      const submission = submitPuzzleAttempt(activePuzzle, rawAnswer, locale);
+      if (submission.status === 'blocked') {
+        attemptBusyRef.current = false;
+        setLives(0);
+        return;
+      }
+      const { evaluation: res, life, attempts: nextAttempts } = submission;
       setAttempts(nextAttempts);
+      setLives(life.lives);
 
-      const res = evaluateAnswer(activePuzzle, rawAnswer, locale);
+      if (!res.correct) {
+        if (life.lives === 0) {
+          setHintsOpen(false);
+          setPaused(false);
+          setFeedback(null);
+          setAttemptSim(null);
+          setSimulating(false);
+          setLifeAdError(false);
+          // Do not play a revealing answer simulation for the exhausted attempt.
+          updateSceneDraft(createSceneDraft(activePuzzle));
+          // The persisted life gate prevents every further 2D and 3D action.
+          attemptBusyRef.current = false;
+          audioManager.playGentleMiss();
+          triggerReaction('gentle_miss');
+          emitCompanion('empty');
+          return;
+        }
+      }
       const isId = locale === 'id-ID';
       const choice = activePuzzle.choices.find((c) => c.id === rawAnswer);
       const displayLabel = choice?.label ?? rawAnswer;
@@ -342,8 +502,10 @@ export default function App() {
         const tId = window.setTimeout(() => {
           audioManager.playGentleMiss();
           triggerReaction('gentle_miss');
-          setFeedback({ kind: 'gentle_miss', text: buildPhysicalMessage(false) });
+          emitCompanion('miss');
+          setFeedback({ kind: 'gentle_miss', text: `${buildPhysicalMessage(false)} ${t(locale, 'life.miss')}` });
           setSimulating(false);
+          attemptBusyRef.current = false;
         }, missDelay);
         simTimersRef.current.push(tId);
         return;
@@ -351,14 +513,18 @@ export default function App() {
 
       // Solved! Stop timer immediately, let the 3D world play its win simulation first!
       setSolved(true);
+      const assistance = puzzleHints.get(activePuzzle.id);
       const { score, stars } = calculateStarsAndScore(
         activePuzzle,
         nextAttempts,
-        hintsRevealed,
+        assistance.hintsUnlocked,
         elapsedSec,
         save.settings.showTimer && playStyle !== 'zen',
+        isAnswerUnlocked(assistance),
       );
       const saved = recordLevelCompletion(save, {
+        completionId: sessionRef.current!.completionId,
+        companionId: sessionRef.current!.companionId,
         puzzleId: activePuzzle.id,
         mode: activePuzzle.mode,
         levelNumber: activePuzzle.levelNumber,
@@ -366,12 +532,15 @@ export default function App() {
         score,
         stars,
         timeSec: elapsedSec,
-        hintsUsed: hintsRevealed,
+        hintsUsed: assistance.hintsUnlocked,
         attempts: nextAttempts,
         playStyle,
         isDaily: isDailyRun,
       });
       setSave(saved.next);
+      questionRotation.complete(activePuzzle, nextAttempts, assistance.hintsUnlocked, isAnswerUnlocked(assistance));
+      puzzleLives.complete(activePuzzle.id);
+      puzzleHints.complete(activePuzzle.id);
 
       const settleMs = reduced
         ? 220
@@ -395,6 +564,7 @@ export default function App() {
       const tCelebrate = window.setTimeout(() => {
         audioManager.playSuccess();
         triggerReaction('celebrate');
+        emitCompanion(saved.newCompanionMemories.length ? 'memory' : 'win');
         setConfettiSignal((n) => n + 1);
         setFeedback({ kind: 'correct', text: buildPhysicalMessage(true) });
         if (saved.newAchievements.length > 0) {
@@ -403,56 +573,225 @@ export default function App() {
         }
       }, settleMs);
 
+      const completedSession = sessionRef.current;
       const tModal = window.setTimeout(() => {
         const winPool = isId ? POSITIVE_WIN_PHRASES_ID : POSITIVE_WIN_PHRASES_EN;
         setSimulating(false);
-        setResultModal({
-          phrase: winPool[(activePuzzle.levelNumber + nextAttempts) % winPool.length],
-          stars,
-          score,
-          newAchievements: saved.newAchievements,
-          isNewBest: saved.isNewBest,
-        });
+        const showResult = () => {
+          if (sessionRef.current !== completedSession) return;
+          setResultModal({
+            phrase: winPool[(activePuzzle.levelNumber + nextAttempts) % winPool.length],
+            stars,
+            score,
+            newAchievements: saved.newAchievements,
+            companionId: completedSession!.companionId,
+            newCompanionMemories: saved.newCompanionMemories,
+            isNewBest: saved.isNewBest,
+          });
+        };
+        const completedCount = getCompletedCount(saved.next);
+        const isAdBreak = adsReady && completedCount % INTERSTITIAL_EVERY_COMPLETIONS === 0;
+        if (isAdBreak) {
+          void showTestInterstitial().then(showResult, showResult);
+        } else {
+          showResult();
+        }
       }, modalDelayMs);
 
       simTimersRef.current.push(tCelebrate, tModal);
     },
     [
       activePuzzle,
-      attempts,
+      adsReady,
+      canEditAnswers,
       clearSimTimers,
       elapsedSec,
-      hintsRevealed,
       isDailyRun,
       locale,
       playStyle,
       save,
       simulating,
+      updateSceneDraft,
       solved,
       triggerReaction,
+      emitCompanion,
     ],
   );
 
-  // Auto-check Logic Village whenever all slots are filled
-  const handlePlaceVillagerAtSlot = useCallback(
-    (slotIndex: number) => {
-      if (!activePuzzle || !selectedVillager || solved || simulating) return;
-      audioManager.playPlaceCube();
-      setVillageOrder((prev) => {
-        const next = [...prev];
-        // Remove villager if already placed elsewhere
-        const existingIdx = next.indexOf(selectedVillager);
-        if (existingIdx !== -1) next[existingIdx] = '';
-        next[slotIndex] = selectedVillager;
-        if (next.every(Boolean)) {
-          const tId = window.setTimeout(() => handleSubmitAnswer(next.join(',')), 120);
-          simTimersRef.current.push(tId);
+  const handleWatchHintReward = async (kind: HintRewardKind) => {
+    if (!activePuzzle || route !== 'playing' || !hintsOpen || !isAndroidAdMobAvailable() ||
+        sessionRef.current?.puzzleId !== activePuzzle.id || rewardBusyRef.current || solved ||
+        attemptBusyRef.current || puzzleLives.get(activePuzzle.id).lives === 0) return;
+    const id = activePuzzle.id;
+    const before = puzzleHints.get(id);
+    const expected = kind === 'hint' ? before.hintsUnlocked : before.answerAds;
+    if (before.hintsUnlocked < 1 || expected >= (kind === 'hint' ? HINT_TIERS : ANSWER_ADS_REQUIRED)) return;
+    const session = sessionRef.current;
+    rewardBusyRef.current = true;
+    setRewardAdLoading(true);
+    setHintAdLoading(kind);
+    setHintAdError(false);
+    try {
+      const earned = await showTestRewardedAd();
+      if (sessionRef.current === session && puzzleLives.get(id).lives > 0) {
+        if (earned) {
+          setHintProgress(puzzleHints.reward(id, kind, expected, true));
+          audioManager.playHint();
+        } else {
+          setHintAdError(true);
         }
+      }
+    } finally {
+      rewardBusyRef.current = false;
+      setRewardAdLoading(false);
+      setHintAdLoading(null);
+    }
+  };
+
+  const handleWatchLifeAd = async () => {
+    if (!activePuzzle || route !== 'playing' || !isAndroidAdMobAvailable() ||
+        sessionRef.current?.puzzleId !== activePuzzle.id || rewardBusyRef.current || brainChallengeRef.current ||
+        solved || puzzleLives.get(activePuzzle.id).lives !== 0) return;
+    const id = activePuzzle.id;
+    const session = sessionRef.current;
+    rewardBusyRef.current = true;
+    setRewardAdLoading(true);
+    setLifeAdError(false);
+    try {
+      const earned = await showTestRewardedAd();
+      if (earned && sessionRef.current === session) {
+        const restored = puzzleLives.reward(id, true);
+        setLives(restored.lives);
+        setAttempts(restored.wrongAttempts);
+        setFeedback({ kind: 'info', text: t(locale, 'life.restored') });
+        attemptBusyRef.current = false;
+        audioManager.playChirp();
+        triggerReaction('curious');
+        emitCompanion('recovered');
+      } else if (sessionRef.current === session) {
+        setLifeAdError(true);
+      }
+    } finally {
+      rewardBusyRef.current = false;
+      setRewardAdLoading(false);
+    }
+  };
+
+  const handleStartBrainChallenge = () => {
+    if (!activePuzzle || route !== 'playing' || solved || rewardBusyRef.current ||
+        sessionRef.current?.puzzleId !== activePuzzle.id || puzzleLives.get(activePuzzle.id).lives !== 0) return;
+    const previous = brainChallengeRef.current;
+    if (previous && previous.snapshot().phase !== 'failed') return;
+    previous?.cancel();
+    const challenge = BrainChallenge.start(activePuzzle.id, locale);
+    if (!challenge) return;
+    brainChallengeRef.current = challenge;
+    setBrainChallenge(challenge.snapshot());
+    audioManager.unlock();
+    audioManager.playTransition();
+  };
+
+  const handleBrainChallengeAnswer = (questionId: string, choiceId: string) => {
+    const challenge = brainChallengeRef.current;
+    if (!challenge || !activePuzzle || route !== 'playing' || rewardBusyRef.current ||
+        challenge.targetId !== activePuzzle.id || sessionRef.current?.puzzleId !== activePuzzle.id) return;
+    const update = challenge.submit(questionId, choiceId);
+    if (!update.changed) return;
+    if (update.reward && update.snapshot.phase === 'won') {
+      // The life has already been persisted for the original puzzle. Keep
+      // its attempts, timer, hints, play style and question rotation untouched.
+      brainChallengeRef.current = null;
+      setBrainChallenge(null);
+      setLives(update.reward.lives);
+      setAttempts(update.reward.wrongAttempts);
+      setLifeAdError(false);
+      attemptBusyRef.current = false;
+      setFeedback({ kind: 'info', text: t(locale, 'life.challenge_rewarded') });
+      audioManager.playSuccess();
+      triggerReaction('happy');
+      emitCompanion('recovered');
+    } else if (update.snapshot.phase === 'cancelled') {
+      cancelBrainChallenge();
+      setLives(puzzleLives.get(activePuzzle.id).lives);
+    } else {
+      setBrainChallenge(update.snapshot);
+      if (update.snapshot.phase === 'failed') audioManager.playGentleMiss();
+      else audioManager.playChirp();
+    }
+  };
+
+  const handleBrainChallengeNext = (questionId: string) => {
+    const challenge = brainChallengeRef.current;
+    if (!challenge || !activePuzzle || challenge.targetId !== activePuzzle.id ||
+        sessionRef.current?.puzzleId !== activePuzzle.id || rewardBusyRef.current) return;
+    const next = challenge.advance(questionId);
+    if (next.phase === 'cancelled') {
+      cancelBrainChallenge();
+      setLives(puzzleLives.get(activePuzzle.id).lives);
+      return;
+    }
+    setBrainChallenge(next);
+    audioManager.playClick();
+  };
+
+  // The HUD and the raycast scene use one draft, one submission gate,
+  // and one persistent life counter. Draft changes never grade an answer.
+  const handleSceneAction = useCallback((action: SceneAction) => {
+    if (!activePuzzle || !canInteractWithScene()) return;
+    directorRef.current?.interacted();
+    if (action.type === 'companion_touch') {
+      audioManager.playChirp();
+      emitCompanion('touch');
+      return;
+    }
+    const before = sceneDraftRef.current;
+    const practice = tutorialRef.current;
+    if (practice) {
+      const next = applyTutorialAction(activePuzzle, before, practice, action, locale);
+      if (next.draft !== before) { updateSceneDraft(next.draft); audioManager.playClick(); }
+      if (next.tutorial !== practice) updateTutorial(next.tutorial);
+      return;
+    }
+    const update = applySceneAction(activePuzzle, before, action, locale);
+    if (update.draft !== before) {
+      updateSceneDraft(update.draft);
+      setFeedback(null);
+      if (action.type === 'add_coin') audioManager.playCoin();
+      else if (action.type === 'place_villager') audioManager.playPlaceCube();
+      else audioManager.playClick();
+    }
+    if (update.submit !== undefined) handleSubmitAnswer(update.submit);
+    else if (update.draft !== before) {
+      const touchingGuide = action.type === 'select_villager' && action.id === sessionRef.current?.companionId;
+      // Only a public object the player actually inspected can draw the
+      // guide's gaze. Never point to candidate answers or infer correctness.
+      const publicFocus=['tower','weight','car','market_item','factory_example','word_context','evidence','route_node','route_edge','shape_turn','shape_plane'].includes(action.type);
+      emitCompanion(touchingGuide ? 'touch' : 'world',publicFocus ? action : undefined);
+    }
+  }, [activePuzzle, canInteractWithScene, locale, updateSceneDraft, updateTutorial, handleSubmitAnswer, emitCompanion]);
+
+  const finishTutorial = useCallback(() => {
+    if (!activePuzzle || !tutorialRef.current || !canInteractWithScene()) return;
+    updateSceneDraft(createSceneDraft(activePuzzle));
+    setElapsedSec(0);
+    setFeedback(null);
+    setCameraResetSignal(n => n + 1);
+    updateTutorial(null);
+    const companionId=sessionRef.current?.companionId;
+    if(companionId){
+      const remembered=getCompanionMemory(save,companionId).solved;
+      setSave(prev=>{
+        const next=startCompanionAdventure(prev,companionId);
+        if(next!==prev)persistSave(next);
         return next;
       });
-    },
-    [activePuzzle, handleSubmitAnswer, selectedVillager, simulating, solved],
-  );
+      directorRef.current?.interacted();
+      emitCompanion(remembered ? 'return' : 'welcome');
+    }
+    audioManager.playClick();
+  }, [activePuzzle, canInteractWithScene, updateSceneDraft, updateTutorial, emitCompanion, save]);
+
+  const gameplayInputLocked = solved || simulating || lives === 0 || paused || hintsOpen || rewardAdLoading || hintAdLoading !== null || Boolean(brainChallenge);
 
   const handleUpdateSettings = (patch: Partial<GameSettings>) => {
     setSave((prev) => {
@@ -465,8 +804,25 @@ export default function App() {
     });
   };
 
+  const handleChooseFirstLanguage = (nextLocale: SaveDataV1['settings']['locale']) => {
+    audioManager.playClick();
+    const next: SaveDataV1 = {
+      ...save,
+      settings: { ...save.settings, locale: nextLocale },
+    };
+    setSave(next);
+    persistSave(next);
+    setRoute('onboarding');
+  };
+
   const handleSelectCompanion = (id: CompanionId) => {
     audioManager.playChirp();
+    if (!isCompanionUnlocked(save, id) && debugShop.available && debugShop.purchased && id === 'lumi') {
+      setDebugSelected(id);
+      return;
+    }
+    if (!isCompanionUnlocked(save,id)) return;
+    setDebugSelected(null);
     setSave((prev) => {
       const next = { ...prev, selectedCompanion: id };
       persistSave(next);
@@ -475,8 +831,10 @@ export default function App() {
   };
 
   const handleSelectCosmetic = (id: CosmeticId) => {
+    if (!isCosmeticUnlocked(save, id)) return;
     audioManager.playClick();
     setSave((prev) => {
+      if (!isCosmeticUnlocked(prev, id)) return prev;
       const next = { ...prev, selectedCosmetic: id };
       persistSave(next);
       return next;
@@ -497,60 +855,22 @@ export default function App() {
     });
   };
 
-  const handleAskDeepCoach = async () => {
-    if (!activePuzzle || coachLoading) return;
-    setCoachLoading(true);
-    setCoachError(null);
-    try {
-      const res = await fetch('/api/coach', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: activePuzzle.mode,
-          title: activePuzzle.title,
-          prompt: activePuzzle.prompt,
-          explanation: activePuzzle.explanation,
-          locale,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCoachError(data.error || 'Coach unavailable right now.');
-      } else {
-        setCoachText(data.coachText);
-      }
-    } catch {
-      setCoachError(
-        locale === 'id-ID'
-          ? 'Tidak terhubung ke server Coach. Semua penjelasan bawaan tetap tersedia offline!'
-          : 'Could not reach Deep Coach right now. Built-in visual explanations work fully offline!',
-      );
-    } finally {
-      setCoachLoading(false);
-    }
-  };
-
   const handleNextLevel = () => {
-    if (mixedQueue.length > 0) {
-      const [head, ...rest] = mixedQueue;
-      setMixedQueue(rest);
-      loadPuzzleInstance(head, 'mixed', false);
-      return;
-    }
     if (!activePuzzle) return;
-    const nextStyle: PlayStyle = playStyle === 'daily' ? 'adventure' : playStyle;
+    let nextStyle: PlayStyle = playStyle === 'daily' ? 'adventure' : playStyle;
     const nextNum = activePuzzle.levelNumber + 1;
-    handleStartLevel(activePuzzle.mode, nextNum, nextStyle, false);
+    if (nextStyle === 'adventure' && nextNum > CAMPAIGN_LEVELS_PER_MODE) nextStyle = 'practice';
+    handleStartLevel(activePuzzle.mode, nextNum, nextStyle);
   };
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden">
       {/* Live Full-Viewport 3D Three.js Miniature World */}
-      <PeekamindStage
+      {route !== 'characters' && route !== 'cosmetics' && route !== 'achievements' && route !== 'shop' && <PeekamindStage
         mode={route === 'playing' ? 'puzzle' : 'title'}
         puzzle={activePuzzle}
         solved={solved}
-        selectedCompanion={save.selectedCompanion}
+        selectedCompanion={route === 'playing' ? sessionRef.current?.companionId ?? effectiveCompanion : effectiveCompanion}
         selectedCosmetic={save.selectedCosmetic}
         reducedMotion={save.settings.reducedMotion}
         colorblindPatterns={save.settings.colorblindPatterns}
@@ -559,7 +879,17 @@ export default function App() {
         confettiSignal={confettiSignal}
         cameraResetSignal={cameraResetSignal}
         attemptSim={attemptSim}
-      />
+        companionCue={route === 'playing' ? companionCue : null}
+        companionSpeech={route === 'playing' && !paused && !hintsOpen && lives>0 && !resultModal ? companionSpeech : null}
+        locale={locale}
+        sceneDraft={sceneDraft}
+        inputLocked={route !== 'playing' || gameplayInputLocked}
+        quiet={(route !== 'playing' && route !== 'title') || (route === 'playing' && (paused || hintsOpen || lives === 0 || (solved && !simulating) || Boolean(resultModal)))}
+        onSceneAction={handleSceneAction}
+        sceneVisit={sceneVisit}
+        tutorialActive={route === 'playing' && Boolean(tutorial)}
+        tutorialFocus={route === 'playing' && !gameplayInputLocked ? tutorial?.steps[tutorial.index]?.focus : undefined}
+      />}
 
       {/* Global GPU-only tap sparkle bursts & silky route flash */}
       <UiFxLayer reducedMotion={save.settings.reducedMotion} />
@@ -597,7 +927,7 @@ export default function App() {
                       audioManager.playClick();
                       setRoute('profile');
                     }}
-                    aria-label={isId ? 'Profil pemain' : 'Player profile'}
+                    aria-label={t(locale, 'home.player_profile')}
                     className="relative shrink-0 cursor-pointer transition-transform hover:scale-105 active:scale-95 -my-1.5"
                   >
                     <img
@@ -641,7 +971,7 @@ export default function App() {
                       className="font-display text-[17px] sm:text-[20px] font-bold tracking-tight text-white tabular-nums"
                       style={{ textShadow: '0 2px 4px rgba(20, 26, 68, 0.55)' }}
                     >
-                      {homeStars.toLocaleString()}
+                      {homeStars.toLocaleString(locale)}
                     </span>
                   </button>
                 </div>
@@ -654,7 +984,7 @@ export default function App() {
                       audioManager.unlock();
                       handleUpdateSettings({ muted: !save.settings.muted });
                     }}
-                    aria-label={save.settings.muted ? (isId ? 'Nyalakan suara' : 'Unmute audio') : (isId ? 'Bisukan suara' : 'Mute audio')}
+                    aria-label={t(locale, save.settings.muted ? 'home.unmute' : 'home.mute')}
                     className="relative cursor-pointer transition-transform hover:scale-105 active:scale-95"
                   >
                     <img
@@ -681,7 +1011,7 @@ export default function App() {
                       audioManager.playClick();
                       setRoute('settings');
                     }}
-                    aria-label={isId ? 'Pengaturan' : 'Settings'}
+                    aria-label={t(locale, 'settings.title')}
                     className="cursor-pointer transition-transform hover:scale-105 active:scale-95"
                   >
                     <img
@@ -697,7 +1027,7 @@ export default function App() {
 
               {/* Hero 3D Logo + Delicate Clean Tagline */}
               <div className="fx-modal-spring flex w-full flex-col items-center text-center pt-0.5 sm:pt-1">
-                <PeekamindLogo />
+                <PeekamindLogo locale={locale} />
                 <p
                   className="mt-1.5 sm:mt-2 font-sans text-[13.5px] sm:text-[16px] font-semibold tracking-wide text-white"
                   style={{ textShadow: '0 2px 10px rgba(28, 36, 86, 0.55), 0 1px 2px rgba(24, 28, 66, 0.45)' }}
@@ -716,7 +1046,7 @@ export default function App() {
                   audioManager.unlock();
                   audioManager.playTransition();
                   audioManager.setWorldAmbience(261.63);
-                  setRoute(save.onboardingDone ? 'hub' : 'onboarding');
+                  setRoute(save.onboardingDone ? 'hub' : 'language');
                 }}
                 className="fx-shimmer-host fx-cta-breathe group relative flex min-h-[62px] sm:min-h-[68px] w-[76%] max-w-[264px] cursor-pointer items-center justify-center gap-3 rounded-[22px] border-[3.5px] border-[#FFF5DC] px-8 transition-all duration-150 hover:scale-[1.05] hover:brightness-105 active:translate-y-[3px] active:scale-[0.985]"
                 style={{
@@ -800,7 +1130,7 @@ export default function App() {
                     className="pointer-events-none absolute inset-y-0 left-[35%] right-[7%] flex items-center justify-center font-display text-[12px] sm:text-[14px] font-bold text-white"
                     style={{ textShadow: '0 1.5px 0 #8A4A06' }}
                   >
-                    {isId ? 'Dunia' : 'Worlds'}
+                    {t(locale, 'home.worlds')}
                   </span>
                 </button>
 
@@ -824,7 +1154,7 @@ export default function App() {
                     className="pointer-events-none absolute inset-y-0 left-[35%] right-[7%] flex items-center justify-center font-display text-[12px] sm:text-[14px] font-bold text-white"
                     style={{ textShadow: '0 1.5px 0 #48218C' }}
                   >
-                    {isId ? 'Karakter' : 'Heroes'}
+                    {t(locale, 'home.heroes')}
                   </span>
                 </button>
               </div>
@@ -846,6 +1176,10 @@ export default function App() {
         );
       })()}
 
+      {route === 'language' && (
+        <LanguagePickerScreen currentLocale={locale} onChoose={handleChooseFirstLanguage} />
+      )}
+
       {/* INTERACTIVE ONBOARDING (3 calm steps) */}
       {route === 'onboarding' && (
         <div className="fx-backdrop-in fixed inset-0 z-30 flex items-center justify-center bg-[#1A1238]/65 p-3 sm:p-4">
@@ -860,7 +1194,7 @@ export default function App() {
                   className="w-full h-auto max-h-[82px] object-contain drop-shadow-[0_6px_10px_rgba(16,10,38,0.45)]"
                 />
                 <span className="popup-text-gold absolute inset-0 flex items-center justify-center -translate-y-[10%] text-lg sm:text-xl font-bold tabular-nums">
-                  {locale === 'id-ID' ? 'PANDUAN' : 'WELCOME'} · {onboardStep + 1}/3
+                  {t(locale, 'onboard.heading')} · {onboardStep + 1}/3
                 </span>
               </div>
             </div>
@@ -915,10 +1249,12 @@ export default function App() {
       )}
 
       {/* HUB & ALL MENU SCREENS */}
-      {route !== 'title' && route !== 'onboarding' && route !== 'playing' && (
+      {route !== 'title' && route !== 'language' && route !== 'onboarding' && route !== 'playing' && (
         <MenuScreens
           route={route}
-          save={save}
+          save={menuSave}
+          debugShop={debugShop}
+          onDebugShopChange={(state) => { setDebugShop(state); if (!state.purchased) setDebugSelected(null); }}
           selectedWorld={selectedWorld}
           onNavigate={(r) => {
             audioManager.playClick();
@@ -930,6 +1266,14 @@ export default function App() {
           onStartMixed={handleStartMixed}
           onQuickPlay={handleQuickPlay}
           onSelectCompanion={handleSelectCompanion}
+          onRewardCompanion={(id) => {
+            setSave(prev => {
+              if ((prev.adUnlockedCompanions ?? []).includes(id)) return prev;
+              const next = { ...prev, adUnlockedCompanions: [...(prev.adUnlockedCompanions ?? []), id] };
+              persistSave(next);
+              return next;
+            });
+          }}
           onSelectCosmetic={handleSelectCosmetic}
           onUpdateSettings={handleUpdateSettings}
           onUpdatePlayerName={(playerName) => {
@@ -941,10 +1285,18 @@ export default function App() {
           }}
           onResetSave={() => {
             clearSimTimers();
+            cancelBrainChallenge();
+            puzzleLives.clearAll();
+            puzzleHints.clearAll();
+            sessionRef.current = null;
+            clearCompanion();
+            updateTutorial(null);
+            attemptBusyRef.current = false;
             const fresh = clearLocalSave();
             setSave(fresh);
             setActivePuzzle(null);
-            setMixedQueue([]);
+            questionRotation.clear();
+            brainRotation.clear();
             setPaused(false);
             setHintsOpen(false);
             setResultModal(null);
@@ -952,144 +1304,83 @@ export default function App() {
             setAttemptSim(null);
             setOnboardStep(0);
             audioManager.playClick();
-            setRoute('title');
+            setRoute('language');
           }}
         />
       )}
 
       {/* ACTIVE GAMEPLAY HUD */}
-      {route === 'playing' && activePuzzle && (
+      {route === 'playing' && activePuzzle && tutorial && lives > 0 && (
+        <SceneTutorialOverlay puzzle={activePuzzle} locale={locale} tutorial={tutorial} message={sceneDraft.message}
+          onStart={finishTutorial} onBack={() => exitToRoute('levels')} />
+      )}
+      {route === 'playing' && activePuzzle && (!tutorial || lives === 0) && (
         <GameHud
           puzzle={activePuzzle}
           playStyle={playStyle}
           settings={save.settings}
           elapsedSec={elapsedSec}
-          hintsRevealed={hintsRevealed}
+          hintsRevealed={hintProgress.hintsUnlocked}
           feedback={feedback}
           simulating={simulating}
+          lives={lives}
+          inputLocked={gameplayInputLocked}
+          sceneDraft={sceneDraft}
+          onSceneAction={handleSceneAction}
           villageOrder={villageOrder}
           selectedVillager={selectedVillager}
           coinSum={coinSum}
           coinHistory={coinHistory}
-          isFavorite={save.favorites.includes(activePuzzle.id)}
           onBack={() => exitToRoute('levels')}
           onPause={() => {
+            if (!canEditAnswers()) return;
             audioManager.playClick();
             setPaused(true);
           }}
-          onToggleMute={() => handleUpdateSettings({ muted: !save.settings.muted })}
-          onResetCamera={() => setCameraResetSignal((n) => n + 1)}
           onOpenHints={() => {
+            if (!canEditAnswers()) return;
             audioManager.playHint();
+            setHintProgress(puzzleHints.openFreeHint(activePuzzle.id));
+            setHintAdError(false);
             setHintsOpen(true);
-            setHintsRevealed((h) => Math.max(1, h));
           }}
-          onToggleFavorite={handleToggleFavorite}
-          onSubmitAnswer={handleSubmitAnswer}
-          onSelectVillager={(id) => {
-            audioManager.playClick();
-            setSelectedVillager(id);
+          onSubmitAnswer={answer => {
+            if (activePuzzle.interaction === 'coin_sum') handleSceneAction({ type: 'submit_coins' });
+            else handleSceneAction({ type: 'submit_choice', id: answer });
           }}
-          onPlaceVillagerAtSlot={handlePlaceVillagerAtSlot}
-          onResetVillage={() => {
-            clearSimTimers();
-            audioManager.playClick();
-            setVillageOrder(Array(activePuzzle.payload.villagers?.length ?? 0).fill(''));
-          }}
-          onAddCoin={(val) => {
-            audioManager.playCoin();
-            setCoinSum((s) => s + val);
-            setCoinHistory((h) => [...h, val]);
-          }}
-          onUndoCoin={() => {
-            audioManager.playClick();
-            setCoinHistory((h) => {
-              if (h.length === 0) return h;
-              const last = h[h.length - 1];
-              setCoinSum((s) => Math.max(0, s - last));
-              return h.slice(0, -1);
-            });
-          }}
-          onResetCoins={() => {
-            audioManager.playClick();
-            setCoinSum(0);
-            setCoinHistory([]);
-          }}
+          onSelectVillager={id => handleSceneAction({ type: 'select_villager', id })}
+          onPlaceVillagerAtSlot={index => handleSceneAction({ type: 'place_villager', index })}
+          onResetVillage={() => handleSceneAction({ type: 'reset_village' })}
+          onAddCoin={value => handleSceneAction({ type: 'add_coin', value })}
+          onUndoCoin={() => handleSceneAction({ type: 'undo_coin' })}
+          onResetCoins={() => handleSceneAction({ type: 'reset_coins' })}
         />
       )}
 
-      {/* 4-TIER FREE HINT DRAWER */}
-      {hintsOpen && activePuzzle && route === 'playing' && (
-        <div className="fx-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/65 p-3 sm:p-4">
-          <div className="fx-modal-spring relative w-full max-w-[min(448px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-5 space-y-3.5">
-            <div className="fx-ribbon-drop relative -mt-12 flex items-center justify-center select-none">
-              <div className="relative flex w-full max-w-[300px] items-center justify-center pointer-events-none">
-                <img
-                  src="./assets/ui/ribbon_gold_modal.png?v=3"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className="w-full h-auto max-h-[84px] object-contain drop-shadow-[0_6px_10px_rgba(16,10,38,0.45)]"
-                />
-                <span className="popup-text-gold absolute inset-0 flex items-center justify-center -translate-y-[10%] text-xl font-bold uppercase tracking-wider">
-                  {t(locale, 'hint.title')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playClick();
-                  setHintsOpen(false);
-                }}
-                aria-label="Close"
-                className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
-              >
-                <img
-                  src="./assets/ui/btn_close_red.png?v=3"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className="h-10 w-10 sm:h-11 sm:w-11 object-contain drop-shadow-[0_4px_6px_rgba(16,10,38,0.5)]"
-                />
-              </button>
-            </div>
-            <p className="text-xs font-extrabold text-[#6A578D] text-center">{t(locale, 'hint.free_note')}</p>
-            <div className="space-y-2">
-              {activePuzzle.hints.slice(0, hintsRevealed).map((hint, i) => (
-                <div key={i} className="popup-well p-3 text-sm font-semibold text-[#231942]">
-                  <div className="text-xs font-extrabold text-[#C47400] mb-0.5">
-                    {t(locale, `hint.tier${i + 1}`)}
-                  </div>
-                  {hint}
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-[1.4fr_1fr] gap-3 pt-1">
-              <button
-                disabled={hintsRevealed >= 4}
-                onClick={() => {
-                  audioManager.playHint();
-                  setHintsRevealed((h) => Math.min(4, h + 1));
-                }}
-                className="btn-bevel-gold min-h-[50px] px-4 py-2 text-sm font-bold disabled:opacity-55"
-              >
-                <span className="game-text-outline-sm text-base">
-                  {hintsRevealed >= 4 ? t(locale, 'hint.all_shown') : t(locale, 'hint.next_tier')}
-                </span>
-              </button>
-              <button
-                onClick={() => setHintsOpen(false)}
-                className="btn-bevel-green min-h-[50px] px-4 py-2 text-sm font-bold"
-              >
-                <span className="game-text-outline-sm text-base">{t(locale, 'action.close')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Resume only after a verified ad reward or a completed Brain Challenge. */}
+      {route === 'playing' && activePuzzle && !solved && lives === 0 && (
+        <NoLivesDialog locale={locale} loading={rewardAdLoading} error={lifeAdError} adsSupported={isAndroidAdMobAvailable()}
+          companionSupport={save.settings.companionDialogue !== false && sessionRef.current ? <CompanionMessage id={sessionRef.current.companionId} text={companionLine(sessionRef.current.companionId,activePuzzle.mode,brainChallenge?.phase==='failed'?'miss':brainChallenge?.phase==='next'?'thinking':'empty',locale)} /> : undefined}
+          challenge={brainChallenge} onStartChallenge={handleStartBrainChallenge}
+          onChallengeAnswer={handleBrainChallengeAnswer} onChallengeNext={handleBrainChallengeNext}
+          onChallengeBack={cancelBrainChallenge}
+          onWatchAd={() => void handleWatchLifeAd()} onExit={() => exitToRoute('hub')} />
+      )}
+
+      {/* The free hint, ad-gated hints and two-ad answer are independent. */}
+      {hintsOpen && lives > 0 && activePuzzle && route === 'playing' && !solved && (
+        <HintDialog key={activePuzzle.id} puzzle={activePuzzle} locale={locale} progress={hintProgress}
+          adsSupported={isAndroidAdMobAvailable()} loading={hintAdLoading} error={hintAdError}
+          onWatch={kind => void handleWatchHintReward(kind)}
+          onClose={() => {
+            if (rewardBusyRef.current) return;
+            audioManager.playClick();
+            setHintsOpen(false);
+          }} />
       )}
 
       {/* PAUSE MODAL */}
-      {paused && route === 'playing' && (
+      {paused && lives > 0 && route === 'playing' && (
         <div className="fx-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/65 p-3 sm:p-4">
           <div className="fx-modal-spring relative w-full max-w-[min(320px,calc(100vw-24px))] popup-parchment px-4 sm:px-5 pt-5 pb-6 text-center space-y-3">
             <div className="fx-ribbon-drop relative -mt-12 mb-1 flex justify-center select-none">
@@ -1106,6 +1397,14 @@ export default function App() {
                 </span>
               </div>
             </div>
+            {activePuzzle && <PauseQuickActions locale={locale}
+              favorite={save.favorites.includes(activePuzzle.id)} muted={save.settings.muted}
+              onToggleFavorite={handleToggleFavorite}
+              onResetCamera={() => { audioManager.playClick(); setCameraResetSignal(n => n + 1); setPaused(false); }}
+              onToggleMute={() => handleUpdateSettings({ muted: !save.settings.muted })} />}
+            {sessionRef.current && <button type="button" className="game-btn game-btn-cream companion-pause-talk" onClick={()=>{setPaused(false);emitCompanion('touch');}}>
+              {locale==='id-ID'?'Sapa':'Talk to'} {COMPANIONS.find(c=>c.id===sessionRef.current?.companionId)?.name}
+            </button>}
             <button
               onClick={() => setPaused(false)}
               className="btn-bevel-green w-full min-h-[52px] font-bold"
@@ -1134,8 +1433,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => exitToRoute('title')}
-                aria-label={locale === 'id-ID' ? 'Kembali ke Home' : 'Back to Home'}
-                title={locale === 'id-ID' ? 'Home' : 'Home'}
+                aria-label={t(locale, 'home.home')}
+                title={t(locale, 'home.home')}
                 className="game-btn game-btn-blue flex h-[48px] w-[48px] items-center justify-center rounded-2xl"
               >
                 <Home className="h-5 w-5 stroke-[2.5]" />
@@ -1149,14 +1448,6 @@ export default function App() {
       {resultModal && activePuzzle && route === 'playing' && (
         <div className="fx-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/72 p-3 sm:p-4">
           <div className="fx-modal-spring relative w-full max-w-[min(390px,calc(100vw-24px))]">
-            {/* Playful jumping Piko cube peeking at bottom-right (desktop/tablet) */}
-            <img
-              src="./assets/ui/piko_jump.png?v=3"
-              alt="Piko celebrating"
-              draggable={false}
-              className="animate-piko-bob pointer-events-none hidden sm:block absolute -right-24 -bottom-6 z-30 h-36 w-36 select-none object-contain drop-shadow-[0_8px_14px_rgba(12,7,30,0.6)]"
-            />
-
             <div className="relative flex max-h-[86dvh] flex-col popup-parchment px-4 sm:px-5 pb-4 sm:pb-5 pt-2 text-center">
               {/* 3 Arched Gleaming Golden Stars ABOVE the ribbon (sequential pop-in!) */}
               <div className="relative -mt-14 sm:-mt-16 shrink-0 flex items-end justify-center gap-1 select-none pointer-events-none">
@@ -1203,13 +1494,13 @@ export default function App() {
                     className="w-full h-auto max-h-[86px] object-contain drop-shadow-[0_6px_10px_rgba(16,10,38,0.45)]"
                   />
                   <h2 className="popup-text-gold absolute inset-0 flex items-center justify-center -translate-y-[10%] text-[24px] sm:text-[28px] font-bold tracking-wider uppercase">
-                    {locale === 'id-ID' ? 'BERHASIL!' : 'VICTORY!'}
+                  {t(locale, 'result.victory')}
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => exitToRoute('hub')}
-                  aria-label="Close"
+                  aria-label={t(locale, 'action.close')}
                   className="absolute right-0 sm:-right-2 -top-1 z-20 cursor-pointer transition-transform hover:scale-105 active:scale-95"
                 >
                   <img
@@ -1270,7 +1561,7 @@ export default function App() {
                     className="h-10 w-10 object-contain drop-shadow-[0_2px_3px_rgba(40,26,10,0.28)]"
                   />
                   <span className="game-text-outline-sm text-sm font-bold tabular-nums">
-                    {resultModal.isNewBest ? 'BEST!' : `${attempts} try`}
+                    {resultModal.isNewBest ? t(locale, 'result.best') : `${attempts} ${t(locale, 'result.try_count')}`}
                   </span>
                 </div>
               </div>
@@ -1287,18 +1578,25 @@ export default function App() {
                   />
                   <div className="text-left leading-tight">
                     <div className="font-display text-sm font-bold text-[#30245B] uppercase tabular-nums">
-                      LEVEL {activePuzzle.levelNumber}
+                      {t(locale, 'stats.level').toUpperCase()} {activePuzzle.levelNumber}
                     </div>
                     <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6A578D]">
-                      {locale === 'id-ID' ? 'SELESAI' : 'COMPLETED'} · {elapsedSec}s
+                      {t(locale, 'result.completed')} · {elapsedSec}s
                     </div>
                   </div>
                 </div>
               </div>
 
+              {save.settings.companionDialogue !== false && <CompanionMessage id={resultModal.companionId}
+                text={companionLine(resultModal.companionId,activePuzzle.mode,resultModal.newCompanionMemories.length?'memory':'win',locale)} />}
+              {resultModal.newCompanionMemories.length > 0 && <div className="companion-memory-notice">
+                <img src="./assets/ui/journey/history_book.webp" alt="" />
+                <span>{locale==='id-ID'?'Kenangan baru tersimpan':'New memories saved'} · {resultModal.newCompanionMemories.length}</span>
+              </div>}
+
               {resultModal.newAchievements.length > 0 && (
                 <div className="mt-2 rounded-xl border-2 border-[#25AE28] bg-[#E5FCEF] px-3 py-1.5 text-xs font-extrabold text-[#169B4D]">
-                  {locale === 'id-ID' ? 'Pencapaian baru terbuka!' : 'New achievement unlocked!'}
+                  {t(locale, 'result.achievement_unlocked')}
                 </div>
               )}
 
@@ -1307,43 +1605,9 @@ export default function App() {
                 <div className="font-display text-xs font-bold uppercase tracking-wider text-[#6A578D]">
                   {t(locale, 'result.why_worked')} — {resultModal.phrase}
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-[#231942] leading-snug">
-                  {activePuzzle.explanation}
-                </p>
-                {activePuzzle.visualSteps.length > 0 && (
-                  <div className="pt-0.5 font-mono text-[11px] font-bold text-[#5A4A82] space-y-0.5">
-                    {activePuzzle.visualSteps.slice(0, 3).map((st, i) => (
-                      <div key={i}>• {st}</div>
-                    ))}
-                  </div>
-                )}
+                <SolvedPuzzleWalkthrough puzzle={activePuzzle} locale={locale} submitted={attemptSim?.correct ? attemptSim.answer : undefined} />
               </div>
 
-              {/* Optional Server-Side Deep Reasoning Coach */}
-              {FEATURE_FLAGS.aiDeepCoachEnabled && (
-                <div className="mt-2 text-left">
-                  {!coachText && (
-                    <button
-                      onClick={handleAskDeepCoach}
-                      disabled={coachLoading}
-                      className="game-btn game-btn-purple inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span className="game-text-outline-sm">
-                        {coachLoading ? 'Thinking…' : t(locale, 'action.ask_coach')}
-                      </span>
-                    </button>
-                  )}
-                  {coachError && (
-                    <p className="mt-1.5 text-xs font-bold text-[#C8381E]">{coachError}</p>
-                  )}
-                  {coachText && (
-                    <div className="mt-1.5 popup-well p-2.5 text-xs font-semibold text-[#231942] leading-relaxed">
-                      {coachText}
-                    </div>
-                  )}
-                </div>
-              )}
               </div>
 
               {/* Bottom Action Buttons (pinned below scroll area): wide glossy green NEXT + square gold Retry button */}
@@ -1361,6 +1625,7 @@ export default function App() {
                   onClick={() => {
                     if (!activePuzzle) return;
                     audioManager.playTransition();
+                    questionRotation.replay(activePuzzle, playStyle);
                     loadPuzzleInstance(activePuzzle, playStyle, isDailyRun);
                   }}
                   aria-label={t(locale, 'action.replay')}

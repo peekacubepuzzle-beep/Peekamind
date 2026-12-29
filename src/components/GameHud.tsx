@@ -8,10 +8,6 @@ import {
   FileText,
   Lightbulb,
   Pause,
-  RotateCcw,
-  Star,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { WORLD_BY_ID } from '../core/catalog';
@@ -23,6 +19,9 @@ import {
   PuzzleInstance,
 } from '../core/types';
 import { GameWorldBadge } from './GameIcons';
+import { LifeHearts } from './PuzzleLives';
+import { routeCost, routeReady, routeUnit, sceneInstruction, type SceneAction, type SceneDraft } from '../core/sceneInteraction';
+import { HINT_TIERS } from '../core/puzzleHints';
 
 interface GameHudProps {
   puzzle: PuzzleInstance;
@@ -32,17 +31,17 @@ interface GameHudProps {
   hintsRevealed: number;
   feedback: { kind: 'gentle_miss' | 'info' | 'correct' | 'simulating'; text: string } | null;
   simulating: boolean;
+  lives: number;
+  inputLocked: boolean;
+  sceneDraft?: SceneDraft;
+  onSceneAction?: (action: SceneAction) => void;
   villageOrder: string[];
   selectedVillager: string | null;
   coinSum: number;
   coinHistory: number[];
-  isFavorite: boolean;
   onBack: () => void;
   onPause: () => void;
-  onToggleMute: () => void;
-  onResetCamera: () => void;
   onOpenHints: () => void;
-  onToggleFavorite: () => void;
   onSubmitAnswer: (answer: string) => void;
   onSelectVillager: (id: string) => void;
   onPlaceVillagerAtSlot: (slotIndex: number) => void;
@@ -59,18 +58,17 @@ export const GameHud: React.FC<GameHudProps> = ({
   elapsedSec,
   hintsRevealed,
   feedback,
-  simulating,
+  lives,
+  inputLocked,
+  sceneDraft,
+  onSceneAction,
   villageOrder,
   selectedVillager,
   coinSum,
   coinHistory,
-  isFavorite,
   onBack,
   onPause,
-  onToggleMute,
-  onResetCamera,
   onOpenHints,
-  onToggleFavorite,
   onSubmitAnswer,
   onSelectVillager,
   onPlaceVillagerAtSlot,
@@ -79,15 +77,22 @@ export const GameHud: React.FC<GameHudProps> = ({
   onUndoCoin,
   onResetCoins,
 }) => {
-  const [dockOpen, setDockOpen] = useState(true);
-  const [clueOpen, setClueOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(!sceneDraft);
+  const [clueOpen, setClueOpen] = useState(false);
   const world = WORLD_BY_ID[puzzle.mode];
   const locale = settings.locale;
   const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
   const ss = String(elapsedSec % 60).padStart(2, '0');
+  const currentChoice = puzzle.mode === 'smart_delivery' ? sceneDraft?.route.join('-') : sceneDraft?.choice;
+  const choiceTone = (id: string) => currentChoice !== id ? 'normal'
+    : feedback?.kind === 'correct' ? 'correct' : feedback?.kind === 'gentle_miss' ? 'wrong' : 'selected';
+  const selectionMessage = Boolean(sceneDraft?.choice && sceneDraft.message.startsWith(locale === 'id-ID' ? 'Pilihan: ' : 'Selected: '));
+  const readoutTone = !selectionMessage ? '' : feedback?.kind === 'gentle_miss' ? 'game-scene-wrong'
+    : feedback?.kind === 'correct' ? 'game-scene-correct' : 'game-scene-selected';
 
   useEffect(() => {
-    setClueOpen(true);
+    setClueOpen(false);
+    setDockOpen(!sceneDraft);
   }, [puzzle.id]);
 
   const clueMeta = (() => {
@@ -223,55 +228,31 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
 
           <div className="min-w-0 flex-1 leading-tight pr-1">
-            <div className="game-text-outline-sm text-[13.5px] sm:text-base font-bold truncate">
+            <div className="game-text-outline-sm text-[15px] sm:text-base font-bold truncate">
               {t(locale, world.nameKey)}
             </div>
-            <div className="text-[10.5px] sm:text-[11px] font-bold text-[#FFE26A] tabular-nums truncate">
-              {playStyle === 'daily' ? t(locale, 'hub.daily_puzzle') : `Lv ${puzzle.levelNumber}`} · {puzzle.difficulty}
+            <div className="text-xs sm:text-[11px] font-bold text-[#FFE26A] tabular-nums truncate">
+              {playStyle === 'daily' ? t(locale, 'hub.daily_puzzle') : `${t(locale, 'stats.level')} ${puzzle.levelNumber}`} · {t(locale, `difficulty.${puzzle.difficulty}`)}
               {settings.showTimer && playStyle !== 'zen' ? ` · ${mm}:${ss}` : ''}
             </div>
           </div>
 
-          {/* Mobile Pause lives cleanly on Row 1 so nothing ever overflows right */}
+          {/* Pause is always in the primary navigation bar. */}
           <button
             onClick={onPause}
             aria-label={t(locale, 'action.pause')}
-            className="game-btn game-btn-coral sm:hidden shrink-0 flex h-9 w-9 items-center justify-center rounded-xl !border-[2.5px]"
+            className="game-btn game-btn-coral shrink-0 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl !border-[2.5px]"
             style={{ boxShadow: '0 3px 0 #8F220E, inset 0 -2px 0 rgba(0,0,0,0.16)' }}
           >
             <Pause className="h-4 w-4 fill-white" />
           </button>
         </div>
 
-        {/* Right/Secondary bar: Star, Reset Camera, Hint, Mute, (Pause on desktop) */}
-        <div
-          className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 rounded-2xl game-hud-bar px-2 pt-1.5 pb-2 ${
-            settings.leftHandedHud ? 'self-start' : 'self-end'
-          } sm:self-auto`}
-        >
+        {/* Only essential gameplay controls remain on this compact row. */}
+        <div className={`pointer-events-auto flex w-full sm:w-auto items-center justify-between gap-2 rounded-2xl game-hud-bar px-2.5 py-1.5 flex-nowrap ${settings.leftHandedHud ? 'flex-row-reverse' : ''}`}>
+          <LifeHearts lives={lives} locale={locale} />
           <button
-            onClick={onToggleFavorite}
-            aria-label="Favorite level"
-            className={`game-btn shrink-0 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl !border-[2.5px] ${
-              isFavorite ? 'game-btn-gold' : 'game-btn-cream'
-            }`}
-            style={{
-              boxShadow: isFavorite
-                ? '0 3px 0 #9E5600, inset 0 -2px 0 rgba(0,0,0,0.15)'
-                : '0 3px 0 #B58C45, inset 0 -2px 0 rgba(0,0,0,0.08)',
-            }}
-          >
-            <Star className={`h-4 w-4 ${isFavorite ? 'fill-white' : ''}`} />
-          </button>
-          <button
-            onClick={onResetCamera}
-            aria-label="Reset camera"
-            className="game-btn game-btn-cream shrink-0 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl !border-[2.5px]"
-            style={{ boxShadow: '0 3px 0 #B58C45, inset 0 -2px 0 rgba(0,0,0,0.08)' }}
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-          <button
+            disabled={inputLocked}
             onClick={onOpenHints}
             aria-label={t(locale, 'action.hint')}
             className="game-btn game-btn-gold shrink-0 flex h-9 sm:h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap !border-[2.5px]"
@@ -280,35 +261,19 @@ export const GameHud: React.FC<GameHudProps> = ({
             <Lightbulb className="h-4 w-4" />
             <span className="game-text-outline-sm">{t(locale, 'action.hint')}</span>
             {hintsRevealed > 0 && (
-              <span className="game-text-outline-sm tabular-nums opacity-95">{hintsRevealed}/4</span>
+              <span className="game-text-outline-sm tabular-nums opacity-95">{hintsRevealed}/{HINT_TIERS}</span>
             )}
-          </button>
-          <button
-            onClick={onToggleMute}
-            aria-label="Toggle audio"
-            className="game-btn game-btn-cream shrink-0 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl !border-[2.5px]"
-            style={{ boxShadow: '0 3px 0 #B58C45, inset 0 -2px 0 rgba(0,0,0,0.08)' }}
-          >
-            {settings.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={onPause}
-            aria-label={t(locale, 'action.pause')}
-            className="game-btn game-btn-coral hidden sm:flex shrink-0 h-10 w-10 items-center justify-center rounded-xl !border-[2.5px]"
-            style={{ boxShadow: '0 3px 0 #8F220E, inset 0 -2px 0 rgba(0,0,0,0.16)' }}
-          >
-            <Pause className="h-4 w-4 fill-white" />
           </button>
         </div>
       </div>
 
       {/* UNOBSTRUCTED 3D CENTER — collapsible clue card that folds into a tiny pill */}
       <div className="my-2 flex flex-1 min-h-0 flex-col items-end justify-start gap-2 pointer-events-none w-full max-w-[960px] mx-auto overflow-hidden px-1 pt-0.5 pb-2">
-        {clueMeta &&
+        {lives > 0 && clueMeta &&
           (clueOpen ? (
             <div
               key="clue-open"
-              className={`fx-feedback-pop pointer-events-auto game-clue-card flex flex-col overflow-hidden ${clueMeta.widthClass} ${clueMeta.maxHClass} text-[11px] sm:text-xs`}
+              className={`fx-feedback-pop pointer-events-auto game-clue-card flex flex-col overflow-hidden ${clueMeta.widthClass} ${clueMeta.maxHClass} text-xs`}
             >
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#231942]/12 bg-[#F3E2BF]/80 px-3 py-1.5">
                 <span className="font-display font-bold text-[#231942] truncate">
@@ -317,9 +282,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={() => setClueOpen(false)}
-                  aria-label={locale === 'id-ID' ? 'Sembunyikan keterangan' : 'Hide clues'}
-                  title={locale === 'id-ID' ? 'Sembunyikan' : 'Hide'}
-                  className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 border-[#231942] bg-[#FFF9EC] text-[#231942] transition-transform hover:bg-[#FFE4B5] active:scale-90"
+                  aria-label={t(locale, 'hud.hide_clues')}
+                  title={t(locale, 'action.hide_dock')}
+                  className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 border-[#231942] bg-[#FFF9EC] text-[#231942] transition-transform hover:bg-[#FFE4B5] active:scale-90"
                 >
                   <X className="h-3.5 w-3.5 stroke-[3]" />
                 </button>
@@ -333,8 +298,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               key="clue-pill"
               type="button"
               onClick={() => setClueOpen(true)}
-              aria-label={locale === 'id-ID' ? 'Tampilkan keterangan' : 'Show clues'}
-              className="fx-feedback-pop pointer-events-auto game-btn game-btn-cream inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-bold !border-[2.5px]"
+              aria-label={t(locale, 'hud.show_clues')}
+              className="fx-feedback-pop pointer-events-auto game-btn game-btn-cream inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold !border-[2.5px]"
             >
               <FileText className="h-3.5 w-3.5 shrink-0 text-[#5A4A82]" />
               <span className="max-w-[140px] truncate text-[#231942]">{clueMeta.label}</span>
@@ -344,20 +309,32 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* CHUNKY COLLAPSIBLE BOTTOM ACTION DOCK — generous safe margins so shadow never clips */}
-      <div className="fx-slide-up flex flex-col items-center w-full max-w-[920px] mx-auto shrink-0 mb-1">
+      <div className="fx-slide-up flex flex-col items-center w-full max-w-[920px] mx-auto shrink-0 mb-1" inert={lives === 0}>
         <button
           onClick={() => setDockOpen((v) => !v)}
-          className="pointer-events-auto mb-0.5 inline-flex items-center gap-1 rounded-t-xl game-hud-bar !border-b-0 px-4 py-1 text-[11px] sm:text-xs font-bold text-white"
+          className="pointer-events-auto mb-0.5 inline-flex min-h-12 items-center gap-1 rounded-t-xl game-hud-bar !border-b-0 px-4 py-1 text-xs font-bold text-white"
           style={{ boxShadow: 'none' }}
         >
           {dockOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-          <span className="game-text-outline-sm">{dockOpen ? t(locale, 'action.hide_dock') : t(locale, 'action.show_dock')}</span>
+          <span className="game-text-outline-sm">{sceneDraft
+            ? dockOpen ? (locale === 'id-ID' ? 'Mode 3D' : '3D mode') : (locale === 'id-ID' ? 'Pilihan 2D' : '2D controls')
+            : dockOpen ? t(locale, 'action.hide_dock') : t(locale, 'action.show_dock')}</span>
         </button>
 
+        {!dockOpen && sceneDraft && (
+          <div className="game-modal game-scene-compact-dock pointer-events-auto w-full">
+            <p className="font-display font-bold text-[#231942] leading-snug">{puzzle.prompt}</p>
+            <p className="game-scene-instruction">{sceneInstruction(puzzle, locale)}</p>
+            {feedback && <p className={`popup-well game-scene-readout ${feedback.kind === 'gentle_miss' ? 'game-scene-wrong' : feedback.kind === 'correct' ? 'game-scene-correct' : ''}`} role="status">{feedback.text}</p>}
+            {!inputLocked && sceneDraft.message && <p className={`popup-well game-scene-readout ${readoutTone}`} role="status">{sceneDraft.message}</p>}
+            {puzzle.mode === 'happy_market' && <p className="game-chip game-scene-draft-value">{coinSum} {locale === 'id-ID' ? 'koin' : 'coins'}</p>}
+            {puzzle.mode === 'smart_delivery' && <p className="game-chip game-scene-draft-value">{sceneDraft.route.join(' → ')} · {routeCost(puzzle, sceneDraft.route) ?? 0} {routeUnit(puzzle, locale)}</p>}
+          </div>
+        )}
         {dockOpen && (
           <div className="fx-feedback-pop pointer-events-auto w-full game-modal px-3.5 py-3 sm:px-5 sm:py-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2.5">
-              <p className="font-display text-[13.5px] sm:text-base font-bold text-[#231942] leading-snug">
+              <p className="font-display text-[15px] sm:text-base font-bold text-[#231942] leading-snug">
                 {puzzle.prompt}
               </p>
               {feedback && (
@@ -379,6 +356,33 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
             </div>
 
+            {sceneDraft && onSceneAction && (
+              <div className="game-scene-tools">
+                <p className="game-scene-instruction">{sceneInstruction(puzzle, locale)}</p>
+                {sceneDraft.message && !inputLocked && <p className={`popup-well game-scene-readout ${readoutTone}`} role="status">{sceneDraft.message}</p>}
+                {puzzle.mode === 'smart_delivery' && (
+                  <div className="game-scene-action-row">
+                    <span className="game-chip game-scene-draft-value">{sceneDraft.route.join(' → ')} · {routeCost(puzzle, sceneDraft.route) ?? 0} {routeUnit(puzzle, locale)}</span>
+                    <button className="game-btn game-btn-cream" disabled={inputLocked} onClick={() => onSceneAction({ type: 'reset_route' })}>{t(locale, 'action.reset')}</button>
+                    <button className="game-puzzle-check" disabled={inputLocked || !routeReady(puzzle, sceneDraft)} onClick={() => onSceneAction({ type: 'submit_route' })}><Check aria-hidden="true" size={14} />{t(locale, 'action.submit')}</button>
+                  </div>
+                )}
+                {sceneDraft.choice && puzzle.mode !== 'smart_delivery' && (
+                  <div className="game-scene-action-row">
+                    <span className="game-chip game-scene-draft-value">{puzzle.choices.find(c => c.id === sceneDraft.choice)?.label}</span>
+                    <button className="game-puzzle-check" disabled={inputLocked} onClick={() => onSceneAction({ type: 'commit_choice' })}><Check aria-hidden="true" size={14} />{t(locale, 'action.submit')}</button>
+                  </div>
+                )}
+                {puzzle.mode === 'shape_mystery' && (
+                  <div className="game-scene-action-row">
+                    {puzzle.payload.shapeTask === 'count_cubes' && <span className="game-chip game-scene-draft-value">{locale === 'id-ID' ? 'Ditandai' : 'Marked'}: {sceneDraft.markedBlocks.length}</span>}
+                    <button className="game-btn game-btn-cream" disabled={inputLocked} onClick={() => onSceneAction({ type: 'shape_turn' })}>{locale === 'id-ID' ? 'Putar 90°' : 'Turn 90°'}</button>
+                    {puzzle.payload.shapeTask === 'symmetry' && <button className="game-btn game-btn-cream" aria-pressed={sceneDraft.shapePlane} disabled={inputLocked} onClick={() => onSceneAction({ type: 'shape_plane' })}>{locale === 'id-ID' ? 'Bidang cermin' : 'Mirror plane'}</button>}
+                  </div>
+                )}
+              </div>
+            )}
+
             {puzzle.interaction === 'village_assign' && puzzle.payload.villagers ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -391,26 +395,23 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <button
                         key={v.id}
                         type="button"
-                        disabled={simulating}
+                        disabled={inputLocked}
                         onClick={() => onSelectVillager(v.id)}
-                        className={`game-btn flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px] disabled:opacity-60 ${
-                          active ? 'ring-3 ring-[#FFC72C]' : ''
-                        }`}
-                        style={{
-                          backgroundColor: v.color,
-                          boxShadow: '0 3px 0 #231942',
-                          color: '#FFFFFF',
-                        }}
+                        aria-pressed={active}
+                        data-choice-tone={active ? 'selected' : 'normal'}
+                        className="game-puzzle-option flex min-h-12 items-center gap-1 rounded-xl px-3 text-sm font-bold"
                       >
-                        <span className="game-text-outline-sm">{v.shapeBadge} {v.name}</span>
+                        <span className="game-puzzle-character-dot" style={{ backgroundColor: v.color }} aria-hidden="true" />
+                        <span className="font-display">{v.shapeBadge} {v.name}</span>
+                        {active && <span className="game-puzzle-state-icon" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>}
                       </button>
                     );
                   })}
                   <button
                     type="button"
-                    disabled={simulating}
+                    disabled={inputLocked}
                     onClick={onResetVillage}
-                    className="game-btn game-btn-cream ml-auto min-h-[38px] rounded-xl px-2.5 text-[11px] font-extrabold !border-[2.5px] disabled:opacity-50"
+                    className="game-btn game-btn-cream ml-auto min-h-12 rounded-xl px-2.5 text-xs font-extrabold !border-[2.5px] disabled:opacity-50"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.reset')}
@@ -424,17 +425,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <button
                         key={slotLabel}
                         type="button"
-                        disabled={simulating}
+                        disabled={inputLocked}
                         onClick={() => onPlaceVillagerAtSlot(idx)}
-                        className="game-btn flex min-h-[46px] flex-col items-center justify-center rounded-xl px-2 py-1 text-xs font-bold !border-[2.5px] disabled:opacity-60"
-                        style={
-                          v
-                            ? { backgroundColor: v.color, boxShadow: '0 3px 0 #231942', color: '#FFF' }
-                            : { backgroundColor: '#FFFDF6', boxShadow: '0 3px 0 #B58C45', color: '#231942' }
-                        }
+                        data-choice-tone="normal"
+                        className="game-puzzle-option flex min-h-12 flex-col items-center justify-center rounded-xl px-2 py-1 text-sm font-bold"
                       >
                         <span className="opacity-80 text-[10px] font-extrabold">{slotLabel}</span>
-                        <span className={`text-xs sm:text-sm ${v ? 'game-text-outline-sm' : ''}`}>
+                        <span className="text-xs sm:text-sm font-display inline-flex items-center gap-1">
+                          {v && <span className="game-puzzle-character-dot" style={{ backgroundColor: v.color }} aria-hidden="true" />}
                           {v ? `${v.shapeBadge} ${v.name}` : '—'}
                         </span>
                       </button>
@@ -449,29 +447,28 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <button
                       key={val}
                       type="button"
-                      disabled={simulating}
+                      disabled={inputLocked}
                       onClick={() => onAddCoin(val)}
-                      className="game-btn game-btn-gold flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-xs sm:text-sm font-bold !border-[2.5px] disabled:opacity-55"
-                      style={{ boxShadow: '0 3px 0 #9E5600' }}
+                      className="game-puzzle-coin flex min-h-12 items-center gap-1 rounded-xl px-3 text-sm font-bold disabled:opacity-55"
                     >
                       <Coins className="h-3.5 w-3.5" />
-                      <span className="game-text-outline-sm tabular-nums">+{val}</span>
+                      <span className="tabular-nums">+{val}</span>
                     </button>
                   ))}
                   <button
                     type="button"
                     onClick={onUndoCoin}
-                    disabled={simulating || coinHistory.length === 0}
-                    className="game-btn game-btn-cream min-h-[42px] rounded-xl px-2.5 text-[11px] font-extrabold disabled:opacity-45 !border-[2.5px]"
+                    disabled={inputLocked || coinHistory.length === 0}
+                    className="game-btn game-btn-cream min-h-12 rounded-xl px-2.5 text-xs font-extrabold disabled:opacity-45 !border-[2.5px]"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.undo')}
                   </button>
                   <button
                     type="button"
-                    disabled={simulating}
+                    disabled={inputLocked}
                     onClick={onResetCoins}
-                    className="game-btn game-btn-cream min-h-[42px] rounded-xl px-2.5 text-[11px] font-extrabold disabled:opacity-45 !border-[2.5px]"
+                    className="game-btn game-btn-cream min-h-12 rounded-xl px-2.5 text-xs font-extrabold disabled:opacity-45 !border-[2.5px]"
                     style={{ boxShadow: '0 3px 0 #B58C45' }}
                   >
                     {t(locale, 'action.reset')}
@@ -482,35 +479,33 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {coinSum} {locale === 'id-ID' ? 'koin' : 'coins'}
                   </div>
                   <button
-                    disabled={simulating}
+                    disabled={inputLocked}
                     onClick={() => onSubmitAnswer(String(coinSum))}
-                    className="game-btn game-btn-green min-h-[44px] rounded-xl px-5 text-sm font-bold !border-[2.5px] disabled:opacity-60"
-                    style={{ boxShadow: '0 3px 0 #0F6A31' }}
+                    className="game-puzzle-check min-h-[44px] rounded-xl px-5 text-sm font-bold"
                   >
-                    <span className="game-text-outline-sm">{t(locale, 'action.submit')}</span>
+                    <Check aria-hidden="true" size={16} /><span>{t(locale, 'action.submit')}</span>
                   </button>
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
                 {puzzle.choices.map((ch, idx) => {
-                  const btnStyles = ['game-btn-blue', 'game-btn-green', 'game-btn-gold', 'game-btn-purple'];
-                  const shadowHex = ['#104999', '#0F6A31', '#9E5600', '#46179C'];
+                  const tone = choiceTone(ch.id);
                   return (
                     <button
                       key={ch.id}
-                      disabled={simulating}
+                      disabled={inputLocked}
                       onClick={() => onSubmitAnswer(ch.id)}
-                      className={`game-btn ${btnStyles[idx % 4]} flex min-h-[54px] sm:min-h-[58px] w-full flex-col items-center justify-center rounded-2xl px-2.5 py-2 text-center !border-[2.5px] disabled:opacity-65 disabled:cursor-wait`}
-                      style={{
-                        boxShadow: `0 4px 0 ${shadowHex[idx % 4]}, inset 0 -2px 0 rgba(0,0,0,0.16)`,
-                      }}
+                      aria-pressed={currentChoice === ch.id}
+                      data-choice-tone={tone}
+                      className="game-puzzle-option flex min-h-[58px] w-full flex-col items-center justify-center rounded-2xl px-3 py-2 text-center"
                     >
-                      <span className="game-text-outline-sm text-[12px] sm:text-sm font-bold leading-tight break-words w-full">
-                        {ch.label}
+                      {tone !== 'normal' && <span className="game-puzzle-state-icon" aria-hidden="true">{tone === 'wrong' ? <X size={15} strokeWidth={3} /> : <Check size={15} strokeWidth={3} />}</span>}
+                      <span className="font-display text-sm font-bold leading-tight break-words w-full">
+                        {puzzle.mode === 'little_detective' && sceneDraft ? `${String.fromCharCode(65 + idx)}. ` : ''}{ch.label}
                       </span>
                       {ch.sublabel && (
-                        <span className="text-[11px] font-extrabold text-white/95 drop-shadow-[0_1px_0_#231942] tabular-nums mt-0.5">
+                        <span className="text-xs font-bold opacity-80 tabular-nums mt-0.5">
                           {ch.sublabel}
                         </span>
                       )}

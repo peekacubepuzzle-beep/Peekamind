@@ -1,6 +1,6 @@
 {
   "name": "Peekamind: 3D Brain Puzzle",
-  "description": "A little smarter. A little happier. Every day. A cozy 3D diorama brain puzzle game featuring 10 original gameplay modes, 300+ validated levels, and expressive cube companions.",
+  "description": "Smarter and happier every day. A cozy 3D diorama brain puzzle game featuring 10 original gameplay modes, 300+ validated levels, and expressive cube companions.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

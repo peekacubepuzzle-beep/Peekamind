@@ -116,23 +116,21 @@ export function generateBalanceMaster(
     correctAnswer: String(answer),
     hints: isId
       ? [
-          `Agar seimbang, jumlah berat kiri dan kanan harus sama persis.`,
-          `Hitung sisi yang seluruh angkanya sudah diketahui terlebih dahulu.`,
-          `Kiri = ${leftTotal}, jadi sisi kanan juga harus ${rightTotal}.`,
-          `Nilai yang tepat adalah ${answer}.`,
+          `Perhatikan benda pada kedua sisi timbangan dan bagian yang belum diketahui.`,
+          `Jumlahkan berat benda yang diketahui. Jika ada persamaan lain, gunakan untuk menyederhanakan perbandingan.`,
+          `Buat kedua sisi setara dengan mengurangkan atau menambahkan berat yang sama pada kedua sisi.`,
         ]
       : [
-          `For balance, both pans must have the exact same total weight.`,
-          `Start with the side or equation whose values are already known.`,
-          `Both sides must balance at ${leftTotal}.`,
-          `The missing weight is ${answer} kg.`,
+          `Look at the objects on both pans and find the unknown part.`,
+          `Add the known weights. If there are other equations, use them to simplify the comparison.`,
+          `Keep the two sides equal by adding or subtracting the same weight on both sides.`,
         ],
     explanation,
     visualSteps: knownEquations.length
-      ? [...knownEquations, `Balanced total: ${leftTotal} = ${rightTotal}`]
+      ? [...knownEquations, isId ? `Total seimbang: ${leftTotal} = ${rightTotal}` : `Balanced total: ${leftTotal} = ${rightTotal}`]
       : [
-          `Left: ${leftItems.map((i) => i.weight).join(' + ')} = ${leftTotal}`,
-          `Right: ${rightItems.map((i) => i.weight).join(' + ')} = ${rightTotal}`,
+          `${isId ? 'Kiri' : 'Left'}: ${leftItems.map((i) => i.weight).join(' + ')} = ${leftTotal}`,
+          `${isId ? 'Kanan' : 'Right'}: ${rightItems.map((i) => i.weight).join(' + ')} = ${rightTotal}`,
         ],
     scoringRule: {
       basePoints: 110 + levelNumber * 5,

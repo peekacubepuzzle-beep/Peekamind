@@ -539,6 +539,7 @@ function getStrokeSegmentGeometry(dx: number, dy: number, thickness: number, dep
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
+  geo.userData.sharedSceneResource = true;
   capsuleGeoCache.set(key, geo);
   return geo;
 }
@@ -562,6 +563,7 @@ function getDotGeometry(radius: number, depth: number): THREE.ExtrudeGeometry {
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
+  geo.userData.sharedSceneResource = true;
   dotGeoCache.set(key, geo);
   return geo;
 }
@@ -1266,4 +1268,15 @@ export function createMascotFootGeo(): THREE.BufferGeometry {
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
+}
+
+export function retainActiveDigitGeometries(active: ReadonlySet<THREE.BufferGeometry>): void {
+  for (const cache of [capsuleGeoCache, dotGeoCache]) {
+    for (const [key, geometry] of cache) {
+      if (!active.has(geometry)) {
+        geometry.dispose();
+        cache.delete(key);
+      }
+    }
+  }
 }

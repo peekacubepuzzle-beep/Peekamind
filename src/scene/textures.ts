@@ -192,3 +192,13 @@ export function makeContactShadowTexture(): THREE.CanvasTexture {
   textureCache.set(key, tex);
   return tex;
 }
+
+/** Textures are shared while their world is active, then released en masse. */
+export function retainActiveLabelTextures(active: ReadonlySet<THREE.Texture>): void {
+  for (const [key, texture] of textureCache) {
+    if (!active.has(texture)) {
+      texture.dispose();
+      textureCache.delete(key);
+    }
+  }
+}

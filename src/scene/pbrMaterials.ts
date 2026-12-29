@@ -757,3 +757,12 @@ export function createTableTrimMaterial(baseColor = '#9C6B43', maxAniso = 4): TH
     envMapIntensity: 0.2,
   });
 }
+
+export function retainActivePbrTextures(active: ReadonlySet<THREE.Texture>): void {
+  for (const [key, set] of pbrCache) {
+    if (!active.has(set.map) && !active.has(set.roughnessMap) && !active.has(set.bumpMap)) {
+      set.map.dispose(); set.roughnessMap.dispose(); set.bumpMap.dispose();
+      pbrCache.delete(key);
+    }
+  }
+}

@@ -13,7 +13,8 @@ export interface CompanionRig {
   rightEye: THREE.Group;
   leftPupil: THREE.Mesh;
   rightPupil: THREE.Mesh;
-  mouth: THREE.Mesh;
+  leftArm: THREE.Mesh;
+  rightArm: THREE.Mesh;
   leftFoot: THREE.Mesh;
   rightFoot: THREE.Mesh;
   baseY: number;
@@ -29,20 +30,23 @@ const sharedFootGeo = createMascotFootGeo();
 const sharedEyeWhiteGeo = new THREE.SphereGeometry(0.135, 16, 12);
 const sharedPupilGeo = new THREE.SphereGeometry(0.072, 12, 10);
 const sharedGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
-const sharedCheekGeo = new THREE.SphereGeometry(0.072, 14, 10);
-sharedCheekGeo.scale(1.22, 0.72, 0.42);
-const sharedMouthGeo = new THREE.TorusGeometry(0.072, 0.023, 10, 18, Math.PI);
+const sharedArmGeo = new THREE.SphereGeometry(0.145, 12, 10);
+sharedArmGeo.scale(0.78, 1.24, 0.9);
 
 const whiteMat = createMascotEyeMaterial('#F2EFE6', false);
 const pupilMat = createMascotEyeMaterial('#181E28', true);
-const mouthMat = new THREE.MeshStandardMaterial({ color: 0x1e192e, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.1 });
-const cheekMat = new THREE.MeshStandardMaterial({ color: 0xf27d8c, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.15 });
 const shadowMat = new THREE.MeshBasicMaterial({
   map: makeContactShadowTexture(),
   transparent: true,
   depthWrite: false,
   opacity: 0.5,
 });
+
+// These singleton resources are intentionally reused across dioramas.
+for (const resource of [sharedBodyGeo, sharedFootGeo, sharedEyeWhiteGeo, sharedPupilGeo,
+  sharedGlintGeo, sharedArmGeo, whiteMat, pupilMat, shadowMat]) {
+  resource.userData.sharedSceneResource = true;
+}
 
 function buildCosmetic(id: CosmeticId): THREE.Group | null {
   if (id === 'none') return null;
@@ -207,20 +211,15 @@ export function createCompanion(
   const left = makeEye(-0.195);
   const right = makeEye(0.195);
 
-  // Domed rosy pink cheeks (#F27D8C) positioned cleanly in front of the puffed cheeks
-  const lCheek = new THREE.Mesh(sharedCheekGeo, cheekMat);
-  lCheek.position.set(-0.295, -0.078, 0.528);
-  lCheek.rotation.y = -0.24;
-  const rCheek = new THREE.Mesh(sharedCheekGeo, cheekMat);
-  rCheek.position.set(0.295, -0.078, 0.528);
-  rCheek.rotation.y = 0.24;
-  bodyGroup.add(lCheek, rCheek);
-
-  // Expressive dark smile clearly in front of the center face surface
-  const mouth = new THREE.Mesh(sharedMouthGeo, mouthMat);
-  mouth.position.set(0, -0.055, 0.538);
-  mouth.rotation.z = Math.PI; // smile arc
-  bodyGroup.add(mouth);
+  // The face is deliberately eyes-only. Compact rounded arms share the
+  // original body material and let the mascot express itself through gestures.
+  const leftArm = new THREE.Mesh(sharedArmGeo, bodyMat);
+  leftArm.position.set(-0.49, -0.10, 0.10);
+  leftArm.rotation.z = -0.60;
+  const rightArm = new THREE.Mesh(sharedArmGeo, bodyMat);
+  rightArm.position.set(0.49, -0.10, 0.10);
+  rightArm.rotation.z = 0.60;
+  bodyGroup.add(leftArm, rightArm);
 
   // Optional cosmetic accessory
   const hat = buildCosmetic(cosmetic);
@@ -233,7 +232,8 @@ export function createCompanion(
     rightEye: right.eg,
     leftPupil: left.pupil,
     rightPupil: right.pupil,
-    mouth,
+    leftArm,
+    rightArm,
     leftFoot,
     rightFoot,
     baseY,
@@ -295,22 +295,13 @@ export function updateCompanion(
     sy = 0.92 + bounce * 0.18;
     sx = 1.08 - bounce * 0.12;
     rotZ = reducedMotion ? 0 : Math.sin(elapsed * 11) * 0.12;
-    rig.mouth.rotation.z = Math.PI;
-    rig.mouth.scale.set(1.2, 1.25, 1);
   } else if (rig.expression === 'gentle_miss' || rig.expression === 'confused') {
     rotZ = reducedMotion ? 0.08 : Math.sin(elapsed * 6) * 0.1;
     rotX = 0.08;
-    rig.mouth.rotation.z = 0;
-    rig.mouth.scale.set(0.85, 0.7, 1);
   } else if (rig.expression === 'surprised' || rig.expression === 'curious') {
     targetY = rig.baseY + (reducedMotion ? 0.05 : 0.16);
     sy = 1.08;
     sx = 0.94;
-    rig.mouth.rotation.z = Math.PI;
-    rig.mouth.scale.set(0.65, 1.1, 1);
-  } else {
-    rig.mouth.rotation.z = Math.PI;
-    rig.mouth.scale.set(1, 1, 1);
   }
 
   rig.bodyGroup.position.y = THREE.MathUtils.damp(rig.bodyGroup.position.y, targetY, 12, dt);
@@ -334,7 +325,8 @@ export function updateCompanion(
   if (rig.blinkCooldown <= -0.14) {
     rig.blinkCooldown = 2.6 + Math.random() * 3.4;
   }
-  const eyeScaleY = isBlinking ? 0.12 : 1;
+  const eyeScaleY = isBlinking ? 0.12 : rig.expression === 'happy' || rig.expression === 'celebrate' ? 0.87
+    : rig.expression === 'surprised' || rig.expression === 'curious' ? 1.08 : 1;
   rig.leftEye.scale.y = THREE.MathUtils.damp(rig.leftEye.scale.y, eyeScaleY, 24, dt);
   rig.rightEye.scale.y = rig.leftEye.scale.y;
 }

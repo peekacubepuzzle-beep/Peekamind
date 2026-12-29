@@ -31,6 +31,7 @@ export function generateHappyMarket(
   let marketItems: { name: string; price: number; qty: number; color: string; discountPct?: number }[] = [];
   let targetAmount = 0;
   let paidAmount = 0;
+  let marketSplitCount: number | undefined;
   let marketQuestion: 'total' | 'change' | 'discount' | 'split' | 'compare' = 'total';
   let prompt = '';
   let explanation = '';
@@ -70,7 +71,9 @@ export function generateHappyMarket(
     explanation = isId
       ? `Diskon ${pct}% dari ${base} adalah ${discount}. Jadi ${base} − ${discount} = ${targetAmount} koin.`
       : `${pct}% of ${base} is ${discount} coins off. So ${base} − ${discount} = ${targetAmount} coins.`;
-    visualSteps = [`Base: ${base}`, `${pct}% off: −${discount}`, `Final: ${targetAmount}`];
+    visualSteps = isId
+      ? [`Harga awal: ${base}`, `Diskon ${pct}%: −${discount}`, `Harga akhir: ${targetAmount}`]
+      : [`Base: ${base}`, `${pct}% off: −${discount}`, `Final: ${targetAmount}`];
   } else if (difficulty === 'Hard') {
     // Giving change
     const it = pickOne(rng, catalog);
@@ -85,11 +88,14 @@ export function generateHappyMarket(
     explanation = isId
       ? `Kembalian = ${paidAmount} − ${price} = ${targetAmount} koin.`
       : `Change = ${paidAmount} − ${price} = ${targetAmount} coins.`;
-    visualSteps = [`Paid: ${paidAmount}`, `Cost: −${price}`, `Change: ${targetAmount}`];
+    visualSteps = isId
+      ? [`Dibayar: ${paidAmount}`, `Harga: −${price}`, `Kembalian: ${targetAmount}`]
+      : [`Paid: ${paidAmount}`, `Cost: −${price}`, `Change: ${targetAmount}`];
   } else {
     // Expert / Master: split evenly after discount
     const it = pickOne(rng, catalog);
     const friends = pickOne(rng, [2, 3, 4]);
+    marketSplitCount = friends;
     const share = randInt(rng, 3, 9) * 5;
     const discountedTotal = friends * share;
     const base = discountedTotal * 2;
@@ -102,7 +108,9 @@ export function generateHappyMarket(
     explanation = isId
       ? `Setelah diskon 50%: ${discountedTotal}. Dibagi ${friends} orang = ${targetAmount} koin/orang.`
       : `After 50% off: ${discountedTotal}. Split by ${friends} friends = ${targetAmount} coins each.`;
-    visualSteps = [`50% off ${base} = ${discountedTotal}`, `${discountedTotal} ÷ ${friends} = ${targetAmount}`];
+    visualSteps = isId
+      ? [`Diskon 50% dari ${base} = ${discountedTotal}`, `${discountedTotal} ÷ ${friends} = ${targetAmount} per orang`]
+      : [`50% off ${base} = ${discountedTotal}`, `${discountedTotal} ÷ ${friends} = ${targetAmount}`];
   }
 
   const distractors = new Set<number>();
@@ -132,16 +140,38 @@ export function generateHappyMarket(
     correctAnswer: String(targetAmount),
     hints: isId
       ? [
-          `Perhatikan label harga dan diskon di lapak.`,
-          visualSteps[0] ?? `Hitung bagian pertama terlebih dahulu.`,
-          visualSteps[1] ?? `Sisa perhitungannya tinggal satu langkah.`,
-          `Jumlah yang tepat adalah ${targetAmount} koin.`,
+          `Perhatikan jumlah barang, harga satuan, dan jenis pertanyaan pada lapak.`,
+          marketQuestion === 'discount'
+            ? `Cari bagian harga yang menjadi potongan dengan menggunakan persentase diskon.`
+            : marketQuestion === 'change'
+              ? `Bandingkan uang yang dibayarkan dengan harga barang yang dibeli.`
+              : marketQuestion === 'split'
+                ? `Cari apakah biaya perlu disesuaikan terlebih dahulu sebelum dibagi rata.`
+                : `Kelompokkan harga satuan dan jumlah untuk setiap jenis barang.`,
+          marketQuestion === 'discount'
+            ? `Kurangi nilai potongan yang telah kamu hitung dari harga awal, lalu periksa kewajarannya.`
+            : marketQuestion === 'change'
+              ? `Jumlahkan biaya barang, kemudian kurangi biaya tersebut dari uang yang dibayarkan.`
+              : marketQuestion === 'split'
+                ? `Setelah mendapatkan biaya keseluruhan yang disesuaikan, bagilah menurut jumlah orang yang tertera.`
+                : `Kalikan harga satuan dengan jumlah barang masing-masing, kemudian gabungkan subtotalnya.`,
         ]
       : [
-          `Check the price tag and any discount on the stall.`,
-          visualSteps[0] ?? `Calculate the first part before combining.`,
-          visualSteps[1] ?? `One step remains to get the exact coins.`,
-          `The exact answer is ${targetAmount} coins.`,
+          `Check item quantities, unit prices and what the market question asks.`,
+          marketQuestion === 'discount'
+            ? `Find the portion of the original price covered by the discount percentage.`
+            : marketQuestion === 'change'
+              ? `Compare the amount paid with the price of the purchased goods.`
+              : marketQuestion === 'split'
+                ? `Check whether the cost needs adjustment before dividing it equally.`
+                : `Group unit prices and quantities for each type of item.`,
+          marketQuestion === 'discount'
+            ? `Subtract the discount you calculated from the original price, then check whether the result makes sense.`
+            : marketQuestion === 'change'
+              ? `Total the cost of the goods, then subtract that cost from the amount paid.`
+              : marketQuestion === 'split'
+                ? `After finding the adjusted overall cost, divide it according to the number of people shown.`
+                : `Multiply each unit price by its quantity, then combine the subtotals.`,
         ],
     explanation,
     visualSteps,
@@ -153,10 +183,11 @@ export function generateHappyMarket(
     payload: {
       kind: 'happy_market',
       marketItems,
-      coinDenoms: [5, 10, 20, 50],
+      coinDenoms: [1, 5, 10, 20, 50],
       targetAmount,
       paidAmount,
       marketQuestion,
+      marketSplitCount,
     },
   };
 }

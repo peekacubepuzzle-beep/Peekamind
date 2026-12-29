@@ -1,19 +1,40 @@
 {
-  "name": "react-example",
+  "name": "peekamind",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "android:sync": "npm run build && cap sync android",
+    "android:run": "npm run android:sync && cap run android",
+    "android:apk": "npm run android:sync && ./scripts/android-gradle.sh assembleDebug",
+    "android:apk:universal": "npm run android:sync && ./scripts/android-gradle.sh assembleDebug -PpeekamindUniversal",
+    "android:aab": "npm run android:sync && ./scripts/android-gradle.sh bundleRelease",
+    "android:open": "cap open android",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "validate": "tsx scripts/validate-puzzles.ts"
+    "validate": "npm run validate:test-ads && node --import tsx scripts/validate-puzzles.ts && node --import tsx scripts/validate-lives.ts && node --import tsx scripts/validate-brain-challenge.ts && node --import tsx scripts/validate-hints.ts && node --import tsx scripts/validate-scene-interactions.ts && npm run validate:progress && npm run validate:characters && npm run validate:shop && npm run validate:achievements && npm run validate:rotation && npm run validate:companions",
+    "bank:generate": "node --import tsx scripts/build-question-bank.ts",
+    "validate:rotation": "node --import tsx scripts/build-question-bank.ts --check && node --import tsx scripts/validate-rotation.ts",
+    "validate:lives": "node --import tsx scripts/validate-lives.ts && node --import tsx scripts/validate-brain-challenge.ts",
+    "validate:brain-challenge": "node --import tsx scripts/validate-brain-challenge.ts",
+    "validate:hints": "node --import tsx scripts/validate-hints.ts",
+    "validate:scene": "node --import tsx scripts/validate-scene-interactions.ts",
+    "prebuild": "npm run validate:test-ads",
+    "validate:test-ads": "node --import tsx scripts/validate-test-ads.ts",
+    "validate:achievements": "node --import tsx scripts/validate-achievements.ts",
+    "validate:shop": "node --import tsx scripts/validate-shop-rewards.ts",
+    "validate:characters": "node --import tsx scripts/validate-character-room.ts",
+    "validate:progress": "node --import tsx scripts/validate-progress.ts",
+    "validate:companions": "node --import tsx scripts/validate-companion-adventure.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
+    "@capacitor-community/admob": "8.5.1",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.1.1",
@@ -26,14 +47,14 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

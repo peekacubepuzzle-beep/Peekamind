@@ -1,6 +1,6 @@
 /**
- * Deterministic seeded PRNG (Mulberry32) so every campaign level
- * and daily challenge is 100% reproducible across sessions and devices.
+ * Deterministic PRNG (Mulberry32). The same recipe and seed reproduce
+ * a puzzle even after the player closes and reopens the app.
  */
 export function createSeededRng(seed: number): () => number {
   let s = seed >>> 0;

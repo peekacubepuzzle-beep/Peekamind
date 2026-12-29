@@ -1,11 +1,13 @@
 import React from 'react';
+import { t } from '../core/i18n';
+import { LocaleCode } from '../core/types';
 
-export const PeekamindLogo: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+export const PeekamindLogo: React.FC<{ compact?: boolean; locale?: LocaleCode; mascotSrc?: string }> = ({ compact = false, locale = 'en-US', mascotSrc = './assets/ui/home/piko_mascot.png' }) => {
   if (compact) {
     return (
       <div className="inline-flex items-center gap-2 select-none">
         <img
-          src="./assets/ui/home/piko_mascot.png"
+          src={mascotSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -22,13 +24,13 @@ export const PeekamindLogo: React.FC<{ compact?: boolean }> = ({ compact = false
     <div
       className="relative flex w-full max-w-[360px] sm:max-w-[440px] flex-col items-center select-none"
       role="img"
-      aria-label="Peekamind: 3D Brain Puzzle"
+      aria-label={`${t(locale, 'app.title')}: ${t(locale, 'app.subtitle')}`}
     >
       {/* Cute glossy green sprout-cube Piko peeking over the right side of the wordmark */}
       <div className="pointer-events-none relative -mb-[38px] sm:-mb-[48px] flex w-full justify-end pr-[12%] sm:pr-[11%] z-10">
         <div className="relative animate-piko-bob">
           <img
-            src="./assets/ui/home/piko_mascot.png"
+            src={mascotSrc}
             alt=""
             aria-hidden="true"
             draggable={false}

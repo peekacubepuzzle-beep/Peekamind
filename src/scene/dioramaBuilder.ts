@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { WORLD_BY_ID } from '../core/catalog';
-import { AttemptSimulation, CompanionId, CosmeticId, PuzzleInstance } from '../core/types';
+import { AttemptSimulation, CompanionId, CosmeticId, LocaleCode, PuzzleInstance } from '../core/types';
+import { coinTotal, routeCost, routeReady, routeUnit, type SceneDraft } from '../core/sceneInteraction';
+import { addActionTile, addChoiceTray, addSceneLabel, bindChoiceLabels, bindCheckLabel, cargoGeometry, registerSceneTarget } from './scenePieces';
 import { CompanionRig, createCompanion } from './characters';
+import { createCompanionActivity, type CompanionActivity } from './companionActivities';
 import {
   makeAwningStripeTexture,
   makeClayNoiseTexture,
@@ -29,12 +32,15 @@ export interface SceneBuildContext {
   companions: CompanionRig[];
   interactables: THREE.Object3D[];
   updaters: ((dt: number, elapsed: number, solved: boolean) => void)[];
-  disposables: (THREE.BufferGeometry | THREE.Material)[];
+  disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[];
+  draftUpdaters: ((draft: SceneDraft) => void)[];
+  attemptUiUpdaters: ((sim: AttemptSimulation) => void)[];
+  companionActivity?: CompanionActivity;
   onSimulate?: (sim: AttemptSimulation) => void;
   onParticleEvent?: (event: ParticleEventPayload) => void;
 }
 
-/** Replaces a mesh material's map with a fresh labeled texture, disposing any prior swapped texture. */
+/** Replaces a mesh material's map with a shared labeled texture. */
 function swapLabelTexture(
   mat: THREE.MeshStandardMaterial,
   label: string,
@@ -43,10 +49,9 @@ function swapLabelTexture(
   pattern: 'none' | 'dots' | 'stripes' | 'grid',
   maxAniso: number,
 ) {
-  const prev = mat.map;
   mat.map = makeLabelTileTexture(label, bgHex, textHex, pattern, maxAniso);
   mat.needsUpdate = true;
-  if (prev && prev !== mat.map) prev.dispose();
+  // Textures from the shared cache are released when the diorama is retired.
 }
 
 function addSoftTree(parent: THREE.Group, x: number, z: number, color = '#36B368', scale = 1, maxAniso = 4) {
@@ -98,7 +103,7 @@ export function buildTitleDiorama(
   selectedCosmetic: CosmeticId,
   maxAniso = 4,
 ): SceneBuildContext {
-  const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], disposables: [] };
+  const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], draftUpdaters: [], attemptUiUpdaters: [], disposables: [] };
   addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
 
   // Cozy central pedestal stone (warm carved sandstone, zero pure white)
@@ -200,20 +205,29 @@ export function buildPuzzleDiorama(
   selectedCosmetic: CosmeticId,
   colorblindPatterns: boolean,
   maxAniso = 4,
+  locale: LocaleCode = 'en-US',
 ): SceneBuildContext {
   const world = WORLD_BY_ID[puzzle.mode];
-  const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], disposables: [] };
+  const ctx: SceneBuildContext = { group: new THREE.Group(), companions: [], interactables: [], updaters: [], draftUpdaters: [], attemptUiUpdaters: [], disposables: [] };
   const pat = colorblindPatterns ? 'dots' : 'none';
+  const isId = locale === 'id-ID';
 
   addFloatingIslandBase(ctx.group, world.groundColor, 8.8, 6.2, maxAniso);
 
-  // Companion cheering / reacting alongside the diorama
-  const comp = createCompanion(selectedCompanion, selectedCosmetic, 0.88, maxAniso);
-  comp.root.position.set(-3.45, 0, 1.55);
-  comp.targetPos.copy(comp.root.position);
-  comp.root.rotation.y = 0.55;
-  ctx.group.add(comp.root);
-  ctx.companions.push(comp);
+  // The actual selected mascot is the guide, including in Logic Village.
+  let guide: CompanionRig | undefined;
+  let guideIsVillager = false;
+  const spawnGuide = () => {
+    const comp = createCompanion(selectedCompanion, selectedCosmetic, 0.88, maxAniso);
+    comp.root.position.set(-3.45, 0, 1.55);
+    comp.targetPos.copy(comp.root.position);
+    comp.root.rotation.y = 0.55;
+    ctx.group.add(comp.root);
+    ctx.companions.push(comp);
+    registerSceneTarget(ctx, comp.bodyGroup, { type: 'companion_touch' }, .035);
+    guide = comp;
+  };
+  if (puzzle.mode !== 'logic_village') spawnGuide();
 
   // Shared ambient trees flanking the back horizon
   addSoftTree(ctx.group, -3.55, -2.05, world.primaryColor, 0.92, maxAniso);
@@ -222,7 +236,7 @@ export function buildPuzzleDiorama(
   if (puzzle.mode === 'number_tower' && puzzle.payload.towers) {
     const towers = puzzle.payload.towers;
     const missSet = new Set(puzzle.payload.missingIndices ?? []);
-    const maxVal = Math.max(...towers, 1);
+    const maxVal = Math.max(...towers.filter((_, i) => !missSet.has(i)), ...puzzle.choices.map(c => Number(c.value) || 0), 1);
     const spacing = Math.min(1.22, 6.0 / Math.max(towers.length, 1));
     const startX = -((towers.length - 1) * spacing) / 2;
 
@@ -288,7 +302,9 @@ export function buildPuzzleDiorama(
         });
       }
       ctx.group.add(tGroup);
+      registerSceneTarget(ctx, tGroup, { type: 'tower', index: idx });
     });
+    addChoiceTray(ctx, puzzle);
 
     ctx.onSimulate = (sim) => {
       const guessed = Number(sim.answer);
@@ -362,6 +378,7 @@ export function buildPuzzleDiorama(
     const populatePan = (
       panMount: THREE.Group,
       items: NonNullable<PuzzleInstance['payload']['leftItems']>,
+      side: 'left' | 'right',
     ) => {
       items.forEach((it, idx) => {
         const ox = (idx - (items.length - 1) / 2) * 0.66;
@@ -369,7 +386,7 @@ export function buildPuzzleDiorama(
           shape: it.shape,
           label: it.label,
           color: it.color,
-          weight: it.weight,
+          weight: it.hidden ? 5 : it.weight,
           hidden: it.hidden,
           pattern: pat,
           maxAniso,
@@ -378,6 +395,7 @@ export function buildPuzzleDiorama(
         const baseY = panFloorY + w.baseY - 0.015;
         w.group.position.set(ox, baseY, 0);
         panMount.add(w.group);
+        registerSceneTarget(ctx, w.group, { type: 'weight', side, index: idx });
         if (it.hidden) {
           hiddenItems.push({
             handle: w,
@@ -391,8 +409,9 @@ export function buildPuzzleDiorama(
       });
     };
 
-    populatePan(leftPanMount, leftItemsData);
-    populatePan(rightPanMount, rightItemsData);
+    populatePan(leftPanMount, leftItemsData, 'left');
+    populatePan(rightPanMount, rightItemsData, 'right');
+    addChoiceTray(ctx, puzzle, 2.15);
 
     // Compute initial known-only torque so the scale naturally leans toward the heavier known side!
     const knownLeft = leftItemsData.reduce((s, it) => s + (it.hidden ? 0 : it.weight), 0);
@@ -574,11 +593,11 @@ export function buildPuzzleDiorama(
     trainGroup.add(loco);
 
     const cars = puzzle.payload.trainCars;
-    const step = 1.04;
+    const step = Math.min(1.04, 5.4 / Math.max(1, cars.length - 1));
     const missingCargos: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; baseY: number; dropProgress: number }[] = [];
 
     cars.forEach((car, i) => {
-      const cx = -1.9 + i * step;
+      const cx = -2.05 + i * step;
       const cg = new THREE.Group();
       cg.position.set(cx, 0.14, 0);
 
@@ -596,7 +615,7 @@ export function buildPuzzleDiorama(
       const shapeColor = car.isMissing ? '#E5C5B6' : car.color ?? '#36B368';
       const label = car.isMissing ? '?' : car.value ? String(car.value) : '';
       const geo =
-        car.shape === 'sphere'
+        car.isMissing ? new RoundedBoxGeometry(0.62, 0.62, 0.56, 2, 0.07) : car.shape === 'sphere'
           ? new THREE.SphereGeometry(0.32, 16, 12)
           : car.shape === 'cylinder'
             ? new THREE.CylinderGeometry(0.28, 0.28, 0.58, 14)
@@ -631,7 +650,9 @@ export function buildPuzzleDiorama(
         }
       }
       trainGroup.add(cg);
+      registerSceneTarget(ctx, cg, { type: 'car', index: i }, .04);
     });
+    addChoiceTray(ctx, puzzle, 2.1);
 
     let driveX = 0;
     let missJiggle = 0;
@@ -643,13 +664,16 @@ export function buildPuzzleDiorama(
       const shortText = ch?.value !== undefined ? String(ch.value) : '';
       for (const mc of missingCargos) {
         mc.dropProgress = 0;
+        if (ch?.shape) {
+          const oldGeometry = mc.mesh.geometry;
+          mc.mesh.geometry = cargoGeometry(ch.shape, .62);
+          oldGeometry.dispose();
+        }
         if (shortText) {
           swapLabelTexture(mc.mat, shortText, hex, '#FFFFFF', pat, maxAniso);
         } else {
-          const prev = mc.mat.map;
           mc.mat.map = makeClayNoiseTexture(hex, maxAniso);
           mc.mat.needsUpdate = true;
-          if (prev) prev.dispose();
         }
         mc.mat.emissive.setHex(sim.correct ? 0x2ed573 : 0xff6b4a);
         mc.mat.emissiveIntensity = sim.correct ? 0.25 : 0.18;
@@ -722,6 +746,7 @@ export function buildPuzzleDiorama(
       roof.receiveShadow = true;
       house.add(body, roof);
       ctx.group.add(house);
+      registerSceneTarget(ctx, house, { type: 'place_villager', index: i });
 
       // Stepping mat numbered 1..count
       const matMat = new THREE.MeshStandardMaterial({
@@ -734,7 +759,33 @@ export function buildPuzzleDiorama(
       mat.receiveShadow = true;
       ctx.group.add(mat);
       villageMats.push({ mesh: mat, mat: matMat });
+      registerSceneTarget(ctx, mat, { type: 'place_villager', index: i }, .11);
     }
+    const villagers = puzzle.payload.villagers.map((villager, index) => {
+      const rig = createCompanion(villager.id as CompanionId, villager.id === selectedCompanion ? selectedCosmetic : 'none', .68, maxAniso);
+      const waiting = new THREE.Vector3(startX + index * spacing, 0, 2.02);
+      rig.root.position.copy(waiting); rig.targetPos.copy(waiting);
+      ctx.group.add(rig.root); ctx.companions.push(rig);
+      if (villager.id === selectedCompanion) { guide = rig; guideIsVillager = true; }
+      const label = addSceneLabel(ctx, rig.root, villager.name, [0, 1.37, 0], 1.6);
+      registerSceneTarget(ctx, rig.root, { type: 'select_villager', id: villager.id }, .08);
+      return { rig, villager, label, waiting };
+    });
+    ctx.draftUpdaters.push(draft => {
+      villagers.forEach(({ rig, villager, label, waiting }) => {
+        const slot = draft.villageOrder.indexOf(villager.id);
+        if (slot < 0) rig.targetPos.copy(waiting);
+        else rig.targetPos.set(startX + slot * spacing, .11, .35);
+        label.setTone(draft.selectedVillager === villager.id ? 'selected' : 'normal');
+      });
+    });
+    const orderResult = addSceneLabel(ctx, ctx.group, isId ? 'Susunan' : 'Order', [0, 2.25, 0], 1.48, 'normal', false);
+    orderResult.sprite.visible = false;
+    ctx.draftUpdaters.push(() => { orderResult.sprite.visible = false; });
+    ctx.attemptUiUpdaters.push(sim => {
+      orderResult.setTone(sim.correct ? 'correct' : 'wrong');
+      orderResult.sprite.visible = true;
+    });
     let villagePulse = 0;
     let villageOk = false;
     ctx.onSimulate = (sim) => {
@@ -803,21 +854,36 @@ export function buildPuzzleDiorama(
       box.castShadow = true;
       box.receiveShadow = true;
       stall.add(box);
+      addSceneLabel(ctx, box, `${it.qty} × ${it.price}`, [0, .53, 0], 1.12);
+      registerSceneTarget(ctx, box, { type: 'market_item', index: idx });
     });
 
-    // Shiny metallic gold coin stacks in front
+    // Denomination-labelled coin stacks; visual height tracks the actual
+    // player's coin draft, without creating a mesh for every coin.
     const coinMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.75, roughness: 0.3, envMapIntensity: 0.85 });
+    const coinGeometry = new THREE.CylinderGeometry(.31, .31, .16, 16);
     const stacks: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const h = 0.12 + (i % 3) * 0.1;
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, h, 18), coinMat);
-      stack.position.set(-1.3 + i * 0.85, h / 2, 1.25);
+    const denoms = puzzle.payload.coinDenoms ?? [];
+    const stackScale = denoms.map(() => 1);
+    denoms.forEach((value, i) => {
+      const base = new THREE.Group();
+      base.position.set(-2.62 + i * 1.04, 0, 1.95);
+      ctx.group.add(base);
+      const stack = new THREE.Mesh(coinGeometry, coinMat);
+      stack.position.y = .10;
       stack.castShadow = true;
-      stack.receiveShadow = true;
-      stacks.push(stack);
-      ctx.group.add(stack);
-    }
-
+      stacks.push(stack); base.add(stack);
+      addSceneLabel(ctx, base, `+${value}`, [0, .48, 0], .88, 'coin', true);
+      registerSceneTarget(ctx, base, { type: 'add_coin', value }, .09);
+    });
+    const register = addActionTile(ctx, { type: 'submit_coins' }, isId ? 'Cek: 0' : 'Check: 0', 2.72, 1.55, '#39784f', () => true, undefined, 1.45);
+    ctx.draftUpdaters.push(draft => {
+      denoms.forEach((value, i) => {
+        stackScale[i] = 1 + Math.min(5, draft.coinCounts[value] ?? 0) * .45;
+        stacks[i].position.y = .08 * stackScale[i] + .02;
+      });
+      register.label.setText(`${isId ? 'Cek' : 'Check'}: ${coinTotal(draft)}`);
+    });
     ctx.group.add(stall);
 
     let marketAnim = 0;
@@ -833,13 +899,13 @@ export function buildPuzzleDiorama(
         marketAnim = Math.max(0, marketAnim - dt);
         stacks.forEach((st, idx) => {
           st.scale.y = marketWin
-            ? 1 + Math.abs(Math.sin(elapsed * 9 + idx * 0.5)) * 1.1 * marketAnim
-            : 1 + Math.sin(marketAnim * 24) * 0.15;
+            ? stackScale[idx] + Math.abs(Math.sin(elapsed * 9 + idx * 0.5)) * .7 * marketAnim
+            : stackScale[idx] + Math.sin(marketAnim * 24) * 0.15;
         });
         coinMat.emissiveIntensity = marketWin ? 0.22 : 0.22 * marketAnim;
       } else {
-        stacks.forEach((st) => {
-          st.scale.y = THREE.MathUtils.damp(st.scale.y, 1, 8, dt);
+        stacks.forEach((st, idx) => {
+          st.scale.y = THREE.MathUtils.damp(st.scale.y, stackScale[idx], 8, dt);
         });
       }
     });
@@ -894,13 +960,47 @@ export function buildPuzzleDiorama(
     outBox.castShadow = true;
     outBox.receiveShadow = true;
     ctx.group.add(outBox);
+    addSceneLabel(ctx, machine, isId ? 'Contoh ▶' : 'Example ▶', [0, 1.1, .2], 1.4, 'normal', true);
+    registerSceneTarget(ctx, machine, { type: 'factory_example' }, .04);
+    registerSceneTarget(ctx, testIn, { type: 'factory_test' }, .09);
+    registerSceneTarget(ctx, outBox, { type: 'commit_choice' }, .09);
+    addChoiceTray(ctx, puzzle, 2.15);
+    const inputMat = testIn.material as THREE.MeshStandardMaterial;
+    let lastFactoryRun = -1;
+    let exampleRun = false;
 
     let factoryTimer = 0; // 1.0 -> 0.0 simulation window
     let factoryWin = false;
     let factoryRevealed = false;
     let pendingLabel = '?';
 
+    const resetMachine = () => {
+      factoryTimer = 0;
+      testIn.position.x = -2.2;
+      outBox.position.x = 2.2;
+      outBox.scale.setScalar(1);
+      outBox.rotation.z = 0;
+      machine.scale.setScalar(1);
+      machineMat.emissiveIntensity = 0;
+      swapLabelTexture(inputMat, String(puzzle.payload.factoryTestInput ?? '?'), '#36B368', '#F5EFE3', pat, maxAniso);
+      swapLabelTexture(outMat, '?', '#E5C5B6', '#A63A24', pat, maxAniso);
+    };
+    ctx.draftUpdaters.push(draft => {
+      if (draft.factoryRun === lastFactoryRun) return;
+      lastFactoryRun = draft.factoryRun;
+      const sample = puzzle.payload.factoryExamples?.[draft.factoryExample];
+      resetMachine();
+      if (!sample) return;
+      exampleRun = true;
+      factoryTimer = 1;
+      factoryRevealed = false;
+      pendingLabel = String(sample.output);
+      swapLabelTexture(inputMat, String(sample.input), '#36B368', '#F5EFE3', pat, maxAniso);
+      outBox.position.x = .2; outBox.scale.setScalar(.15);
+    });
     ctx.onSimulate = (sim) => {
+      resetMachine();
+      exampleRun = false;
       factoryTimer = 1.0;
       factoryWin = sim.correct;
       factoryRevealed = false;
@@ -932,7 +1032,7 @@ export function buildPuzzleDiorama(
             swapLabelTexture(
               outMat,
               pendingLabel,
-              factoryWin ? '#2ED573' : '#FF8A65',
+              exampleRun ? '#3A9AD9' : factoryWin ? '#2ED573' : '#FF8A65',
               '#FFFFFF',
               pat,
               maxAniso,
@@ -943,9 +1043,9 @@ export function buildPuzzleDiorama(
           outBox.position.x = THREE.MathUtils.lerp(0.2, 2.2, t);
           outBox.scale.setScalar(THREE.MathUtils.lerp(0.25, 1, Math.min(1, t * 1.6)));
           machine.scale.set(1, 1, 1);
-          machineMat.emissive.setHex(factoryWin ? 0x2ed573 : 0xff6b4a);
+          machineMat.emissive.setHex(exampleRun ? 0x3a9ad9 : factoryWin ? 0x2ed573 : 0xff6b4a);
           machineMat.emissiveIntensity = (1 - t) * 0.35;
-          if (!factoryWin) {
+          if (!factoryWin && !exampleRun) {
             outBox.rotation.z = Math.sin(t * 22) * 0.14 * (1 - t);
           } else {
             outBox.rotation.z = 0;
@@ -983,9 +1083,13 @@ export function buildPuzzleDiorama(
     ctx.group.add(soil);
 
     const flowerHeads: THREE.Group[] = [];
-    const petalColors = ['#E87A64', '#F2B738', '#7C60DF', '#4EC978'];
-    for (let i = 0; i < 4; i++) {
-      const fx = -1.8 + i * 1.2;
+    const flowerLabels: ReturnType<typeof addSceneLabel>[] = [];
+    let pickedFlower = -1;
+    let testedFlower = -1;
+    const petalColors = ['#E87A64', '#F2B738', '#7C60DF', '#4EC978', '#EAF3FF'];
+    const flowerSpacing = Math.min(1.24, 5.8 / Math.max(1,puzzle.choices.length));
+    for (let i = 0; i < puzzle.choices.length; i++) {
+      const fx = (i - (puzzle.choices.length - 1) / 2) * flowerSpacing;
       const fg = new THREE.Group();
       fg.position.set(fx, 0.38, -0.1);
       const stem = new THREE.Mesh(
@@ -1004,7 +1108,7 @@ export function buildPuzzleDiorama(
       );
       center.castShadow = true;
       head.add(center);
-      const pMat = new THREE.MeshStandardMaterial({ color: petalColors[i], roughness: 0.62, envMapIntensity: 0.2 });
+      const pMat = new THREE.MeshStandardMaterial({ color: petalColors[i % petalColors.length], roughness: 0.62, envMapIntensity: 0.2 });
       for (let p = 0; p < 6; p++) {
         const ang = (p / 6) * Math.PI * 2;
         const pet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), pMat);
@@ -1015,25 +1119,32 @@ export function buildPuzzleDiorama(
       fg.add(head);
       flowerHeads.push(head);
       ctx.group.add(fg);
+      flowerLabels.push(addSceneLabel(ctx, fg, puzzle.choices[i].label, [0, 1.48, 0], Math.min(1.18, flowerSpacing * .94)));
+      registerSceneTarget(ctx, fg, { type: 'pick_choice', id: puzzle.choices[i].id }, .04);
     }
+    addActionTile(ctx, { type: 'word_context' }, isId ? 'Konteks' : 'Context', -1.25, 1.8);
+    addActionTile(ctx, { type: 'commit_choice' }, isId ? 'Cek kata' : 'Check word', 1.25, 1.8, '#39784f');
+    bindChoiceLabels(ctx, new Map(puzzle.choices.map((choice, i) => [choice.id, flowerLabels[i]])));
+    ctx.draftUpdaters.push(draft => { pickedFlower = puzzle.choices.findIndex(c => c.id === draft.choice); });
 
     let gardenMissTimer = 0;
     ctx.onSimulate = (sim) => {
+      testedFlower = puzzle.choices.findIndex(c => c.id === sim.answer);
       if (!sim.correct) gardenMissTimer = 0.85;
     };
 
     ctx.updaters.push((dt, elapsed, solved) => {
       if (gardenMissTimer > 0) gardenMissTimer = Math.max(0, gardenMissTimer - dt);
       flowerHeads.forEach((h, i) => {
-        const targetScale = solved
+        const targetScale = solved && i === testedFlower
           ? 1.38
-          : gardenMissTimer > 0
+          : gardenMissTimer > 0 && i === testedFlower
             ? 0.72
-            : 0.92 + Math.sin(elapsed * 2 + i) * 0.05;
+            : (i === pickedFlower ? 1.16 : .96) + Math.sin(elapsed * 2 + i) * .03;
         const s = THREE.MathUtils.damp(h.scale.x, targetScale, 6, dt);
         h.scale.setScalar(s);
         h.rotation.z =
-          gardenMissTimer > 0
+          gardenMissTimer > 0 && i === testedFlower
             ? Math.sin(gardenMissTimer * 26) * 0.24 * gardenMissTimer
             : Math.sin(elapsed * 1.8 + i) * 0.09;
       });
@@ -1049,6 +1160,7 @@ export function buildPuzzleDiorama(
     table.receiveShadow = true;
     ctx.group.add(table);
 
+    const witnessLabels = new Map<string, ReturnType<typeof addSceneLabel>>();
     puzzle.payload.detectiveEvidence.forEach((ev) => {
       const ped = new THREE.Group();
       ped.position.set(ev.x, 0, ev.z);
@@ -1067,6 +1179,14 @@ export function buildPuzzleDiorama(
       orb.castShadow = true;
       ped.add(col, orb);
       ctx.group.add(ped);
+      const plaque = addSceneLabel(ctx, ped, ev.speaker, [0, 1.32, 0], 1.15);
+      witnessLabels.set(ev.id, plaque);
+      registerSceneTarget(ctx, ped, { type: 'evidence', id: ev.id }, .07);
+    });
+    ctx.draftUpdaters.push(draft => {
+      for (const evidence of puzzle.payload.detectiveEvidence ?? []) {
+        witnessLabels.get(evidence.id)?.setText(draft.evidenceSeen.includes(evidence.id) ? '✓ ' + evidence.speaker : evidence.speaker, 'normal');
+      }
     });
 
     // Oversized brass magnifying glass hero prop
@@ -1086,6 +1206,10 @@ export function buildPuzzleDiorama(
     handle.castShadow = true;
     lensGroup.add(rim, handle);
     ctx.group.add(lensGroup);
+    const concludeLabel = addSceneLabel(ctx, lensGroup, isId ? 'Simpulkan' : 'Conclude', [0, .64, 0], 1.45, 'disabled', false);
+    bindCheckLabel(ctx, concludeLabel, draft => Boolean(draft.choice));
+    registerSceneTarget(ctx, lensGroup, { type: 'commit_choice' }, .06);
+    addChoiceTray(ctx, puzzle, 2.12);
 
     let lensTimer = 0;
     let lensWin = false;
@@ -1127,8 +1251,14 @@ export function buildPuzzleDiorama(
       seg.receiveShadow = true;
       edgeSegMap.set(edgeKey(e.from, e.to), segMat);
       ctx.group.add(seg);
+      registerSceneTarget(ctx, seg, { type: 'route_edge', from: e.from, to: e.to }, .07);
+      const cost = puzzle.payload.costMetric === 'minutes' ? e.minutes : e.distance;
+      const badge = addSceneLabel(ctx, ctx.group, String(cost), [(a.x + b.x) / 2, .37, (a.z + b.z) / 2], .56, 'normal', false);
+      registerSceneTarget(ctx, badge.sprite, { type: 'route_edge', from: e.from, to: e.to }, .025);
     }
 
+    const nodeMats = new Map<string, THREE.MeshStandardMaterial>();
+    const nodeLabels = new Map<string, ReturnType<typeof addSceneLabel>>();
     for (const n of puzzle.payload.routeNodes) {
       const pad = new THREE.Mesh(
         new THREE.CylinderGeometry(0.46, 0.5, 0.22, 16),
@@ -1148,6 +1278,9 @@ export function buildPuzzleDiorama(
       pad.castShadow = true;
       pad.receiveShadow = true;
       ctx.group.add(pad);
+      nodeMats.set(n.id, pad.material as THREE.MeshStandardMaterial);
+      nodeLabels.set(n.id, addSceneLabel(ctx, pad, n.id, [0, .48, 0], .67));
+      registerSceneTarget(ctx, pad, { type: 'route_node', id: n.id }, .12);
     }
 
     // Cute miniature delivery van
@@ -1167,7 +1300,7 @@ export function buildPuzzleDiorama(
     van.add(vBody, vCab);
     ctx.group.add(van);
 
-    const startNode = nodeMap.get('D') ?? puzzle.payload.routeNodes[0];
+    const startNode = nodeMap.get(puzzle.payload.routeStart ?? 'D') ?? puzzle.payload.routeNodes[0];
     van.position.set(startNode.x, 0.08, startNode.z);
 
     let pathNodes: { x: number; z: number }[] = [startNode];
@@ -1175,6 +1308,27 @@ export function buildPuzzleDiorama(
     let driving = false;
     let routeWin = false;
     let endWobble = 0;
+    const dispatch = addActionTile(ctx, { type: 'submit_route' }, isId ? 'Cek rute' : 'Check route', 1.25, 2.2, '#39784f', draft => routeReady(puzzle, draft), undefined, 1.55);
+    let lastPath = '';
+    ctx.draftUpdaters.push(draft => {
+      const key = draft.route.join('-');
+      if (key === lastPath) return;
+      lastPath = key;
+      const pathEdges = new Set(draft.route.slice(1).map((id, i) => edgeKey(draft.route[i], id)));
+      for (const [edge, material] of edgeSegMap) {
+        const selected = pathEdges.has(edge);
+        material.color.setHex(selected ? 0x408fd8 : 0x525c6b);
+        material.emissive.setHex(selected ? 0x408fd8 : 0);
+        material.emissiveIntensity = selected ? .18 : 0;
+      }
+      for (const [id, material] of nodeMats) {
+        const selected = draft.route.includes(id);
+        nodeLabels.get(id)?.setTone(selected ? 'selected' : 'normal');
+        material.emissive.setHex(selected ? 0x408fd8 : 0);
+        material.emissiveIntensity = selected ? .22 : 0;
+      }
+      dispatch.label.setText(`${routeCost(puzzle, draft.route) ?? 0} ${routeUnit(puzzle, locale)} · ${isId ? 'Cek' : 'Check'}`);
+    });
 
     ctx.onSimulate = (sim) => {
       for (const m of edgeSegMap.values()) {
@@ -1244,13 +1398,15 @@ export function buildPuzzleDiorama(
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     ctx.group.add(plinth);
+    registerSceneTarget(ctx, plinth, { type: 'shape_turn' }, .02);
 
     const sculpture = new THREE.Group();
     sculpture.position.y = 0.62;
     ctx.group.add(sculpture);
 
     const unit = 0.72;
-    for (const b of puzzle.payload.shapeBlocks) {
+    const shapeMats: THREE.MeshStandardMaterial[] = [];
+    for (const [index, b] of puzzle.payload.shapeBlocks.entries()) {
       const m = new THREE.Mesh(
         new RoundedBoxGeometry(unit * 0.96, unit * 0.96, unit * 0.96, 3, 0.09),
         new THREE.MeshStandardMaterial({
@@ -1264,7 +1420,37 @@ export function buildPuzzleDiorama(
       m.castShadow = true;
       m.receiveShadow = true;
       sculpture.add(m);
+      shapeMats.push(m.material as THREE.MeshStandardMaterial);
+      registerSceneTarget(ctx, m, { type: 'shape_block', index }, .004);
     }
+    let targetTurn = 0;
+    let plane: THREE.Mesh | undefined;
+    if (puzzle.payload.shapeTask === 'symmetry') {
+      const blocks = puzzle.payload.shapeBlocks;
+      const h = Math.max(...blocks.map(b => b.y)) * unit + unit;
+      const extent = Math.max(...blocks.map(b => Math.abs(b.z))) * unit * 2 + unit * 1.5;
+      plane = new THREE.Mesh(new THREE.PlaneGeometry(extent, h), new THREE.MeshBasicMaterial({
+        color: '#b8e4ff', transparent: true, opacity: .24, depthWrite: false, side: THREE.DoubleSide,
+      }));
+      plane.rotation.y = Math.PI / 2; plane.position.y = h / 2 - unit / 2;
+      plane.visible = false; sculpture.add(plane);
+      const mirror = addActionTile(ctx, { type: 'shape_plane' }, isId ? 'Cermin' : 'Mirror', -2.85, -.25, '#6e52b6', undefined, 'normal');
+      ctx.draftUpdaters.push(draft => mirror.label.setTone(draft.shapePlane ? 'selected' : 'normal'));
+    }
+    addChoiceTray(ctx, puzzle, 2.65);
+    addActionTile(ctx, { type: 'commit_choice' }, isId ? 'Cek' : 'Check', 2.85, 1.45, '#39784f');
+    let lastMarked = new Set<number>();
+    ctx.draftUpdaters.push(draft => {
+      targetTurn = draft.shapeTurns * Math.PI / 2;
+      if (plane) plane.visible = draft.shapePlane;
+      const next = new Set(draft.markedBlocks);
+      for (const index of lastMarked) if (!next.has(index)) shapeMats[index].emissiveIntensity = 0;
+      for (const index of next) if (!lastMarked.has(index)) {
+        const material = shapeMats[index];
+        material.emissive.setHex(0xf8cb43); material.emissiveIntensity = .65;
+      }
+      lastMarked = next;
+    });
 
     let shapeTimer = 0;
     let shapeWin = false;
@@ -1282,12 +1468,24 @@ export function buildPuzzleDiorama(
           ? 0.62 + Math.abs(Math.sin(elapsed * 9)) * 0.22 * shapeTimer
           : 0.62;
       } else {
-        sculpture.rotation.y += dt * (solved ? 1.6 : 0.35);
+        if (solved) sculpture.rotation.y += dt * 1.6;
+        else sculpture.rotation.y = THREE.MathUtils.damp(sculpture.rotation.y, targetTurn, 7, dt);
         sculpture.rotation.z = THREE.MathUtils.damp(sculpture.rotation.z, 0, 8, dt);
         sculpture.position.y = THREE.MathUtils.damp(sculpture.position.y, 0.62, 6, dt);
       }
     });
   }
+
+  if (!guide) spawnGuide();
+  if (guide) ctx.companionActivity = createCompanionActivity(guide, selectedCompanion, puzzle.mode, guideIsVillager, ctx.group);
+
+  // Compose visual feedback with the existing physical simulation. No
+  // grading path is introduced and the tutorial never invokes this callback.
+  const simulate = ctx.onSimulate;
+  ctx.onSimulate = sim => {
+    simulate?.(sim);
+    for (const update of ctx.attemptUiUpdaters) update(sim);
+  };
 
   return ctx;
 }

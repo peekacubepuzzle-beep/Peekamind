@@ -150,16 +150,14 @@ export function generateLogicVillage(
     alternativeAnswers: validSerialized,
     hints: isId
       ? [
-          `Mulai dari petunjuk yang paling membatasi posisi.`,
-          selectedClues[0]?.text ?? `Coba tempatkan ${nameOf(solution[0])} dulu.`,
-          `${nameOf(solution[0])} berada di posisi #1.`,
-          `Susunan valid: ${solution.map(nameOf).join(' → ')}.`,
+          `Baca semua aturan desa sebelum mulai menempatkan karakter.`,
+          `Mulai dari petunjuk dengan batas posisi paling ketat, lalu sisakan tempat untuk karakter lain.`,
+          `Periksa hubungan kiri-kanan dan jarak antar karakter. Jika ada konflik, ubah susunan dengan tetap mengikuti semua aturan.`,
         ]
       : [
-          `Start with the strictest clue first.`,
-          selectedClues[0]?.text ?? `Try placing ${nameOf(solution[0])} first.`,
-          `${nameOf(solution[0])} belongs in House #1.`,
-          `Valid order: ${solution.map(nameOf).join(' → ')}.`,
+          `Read all village rules before placing the companions.`,
+          `Start with the strongest position constraint, leaving space for the other companions.`,
+          `Check relative positions and spacing. If a placement conflicts, rearrange it while keeping all rules in mind.`,
         ],
     explanation: isId
       ? `Urutan ${solution.map(nameOf).join(' → ')} memenuhi seluruh ${selectedClues.length} aturan desa sekaligus.`

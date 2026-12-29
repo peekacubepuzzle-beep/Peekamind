@@ -59,6 +59,7 @@ export type ExpressionType =
   | 'walk';
 
 export type ScreenRoute =
+  | 'language'
   | 'title'
   | 'onboarding'
   | 'hub'
@@ -199,6 +200,7 @@ export interface PuzzleDataPayload {
   targetAmount?: number;
   paidAmount?: number;
   marketQuestion?: 'total' | 'change' | 'discount' | 'split' | 'compare';
+  marketSplitCount?: number;
   // Cube Factory
   factoryExamples?: { input: number; output: number }[];
   factoryTestInput?: number;
@@ -211,9 +213,11 @@ export interface PuzzleDataPayload {
   wordContext?: string;
   // Little Detective
   detectiveCaseTitle?: string;
+  detectiveFamily?: string;
   detectiveEvidence?: { id: string; speaker: string; color: string; statement: string; x: number; z: number }[];
   detectiveQuestion?: string;
   insufficientInfoAllowed?: boolean;
+  detectiveDeduction?: string[];
   // Smart Delivery
   routeNodes?: RouteNode[];
   routeEdges?: RouteEdge[];
@@ -247,7 +251,7 @@ export interface PuzzleInstance {
   choices: PuzzleChoice[];
   correctAnswer: string; // serialized key for validation
   alternativeAnswers?: string[];
-  hints: [string, string, string, string];
+  hints: [string, string, string];
   explanation: string;
   visualSteps: string[];
   scoringRule: {
@@ -280,6 +284,24 @@ export interface CompletionHistoryItem {
   attempts: number;
   playStyle: PlayStyle;
   completedAt: number;
+  /** Recorded only for new runs that actually identify the active companion. */
+  companionId?: CompanionId;
+}
+
+export interface CompanionWorldMemory {
+  solved: number;
+  campaignMask: number;
+  firstSolvedAt: number;
+  masteredAt?: number;
+}
+
+export type CompanionMilestone = 'first_win' | 'ten' | 'fifty' | 'hundred' | 'comeback' | 'all_worlds';
+export interface CompanionMemory {
+  firstAdventureAt: number;
+  solved: number;
+  lastCompletedWorld?: PuzzleModeId;
+  milestones: Partial<Record<CompanionMilestone, number>>;
+  worlds: Partial<Record<PuzzleModeId, CompanionWorldMemory>>;
 }
 
 export interface GameSettings {
@@ -296,6 +318,8 @@ export interface GameSettings {
   leftHandedHud: boolean;
   analyticsOptIn: boolean;
   remindersOptIn: boolean;
+  /** Optional for older saves; defaults on. Disables unsolicited dialogue, not progress. */
+  companionDialogue?: boolean;
   graphicsQuality: 'auto' | 'high' | 'balanced';
 }
 
@@ -305,17 +329,27 @@ export interface SaveDataV1 {
   updatedAt: number;
   playerName: string;
   selectedCompanion: CompanionId;
+  companionMemories?: Partial<Record<CompanionId, CompanionMemory>>;
+  adUnlockedCompanions?: CompanionId[];
   selectedCosmetic: CosmeticId;
+  /** Permanent accessory entitlements earned from progression. */
+  unlockedCosmetics?: CosmeticId[];
   onboardingDone: boolean;
   xp: number;
   totalScore: number;
   favorites: string[]; // puzzle IDs
-  levelProgress: Record<string, LevelProgressRecord>; // key: `${mode}:${levelNumber}`
+  levelProgress: Record<string, LevelProgressRecord>; // Campaign slots and separately keyed non-campaign records.
+  /** Successful runs, including replays, independent of campaign slots. */
+  completionStats?: { total: number; byWorld: Partial<Record<PuzzleModeId, number>> };
+  /** Legacy stars plus best star award per identifiable puzzle. */
+  starLedger?: { revision?: 2; total?: number; base: number; legacyBest: Record<string, number>; awards: Record<string, number> };
   dailyHistory: Record<string, { score: number; stars: number; completedAt: number }>; // YYYY-MM-DD
   currentStreak: number;
   longestStreak: number;
   lastDailyDate: string | null;
   unlockedAchievements: string[];
+  /** Capped lifetime counters for achievements based on completion history. */
+  achievementCounters?: { zenWins: number; hintedWins: number };
   history: CompletionHistoryItem[];
   skillStats: Record<SkillDomain, { solved: number; perfect: number; recentAccuracy: number }>;
   settings: GameSettings;
