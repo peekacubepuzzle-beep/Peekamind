@@ -14,6 +14,8 @@ import { MEADOW_ATMOSPHERE } from './arenas/meadowRailway';
 import { VILLAGE_ATMOSPHERE } from './arenas/villageSquare';
 import { HARBOR_ATMOSPHERE } from './arenas/harborPier';
 import { CLOCKWORK_ATMOSPHERE } from './arenas/clockworkDeck';
+import { GARDEN_ATMOSPHERE } from './arenas/wisteriaGarden';
+import { COURTYARD_ATMOSPHERE } from './arenas/mysteryCourtyard';
 import { createVolumetricCloudSystem, VolumetricCloudSystem } from './volumetricClouds';
 import { createGPUParticleSystem, GPUParticleSystem } from './gpuParticles';
 import { createMotionBlurSystem, MotionBlurSystem } from './motionBlur';
@@ -854,7 +856,11 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
                   ? HARBOR_ATMOSPHERE
                   : selectedArena === 'clockwork'
                     ? CLOCKWORK_ATMOSPHERE
-                    : DEFAULT_ATMOSPHERE_CONFIG;
+                    : selectedArena === 'garden'
+                      ? GARDEN_ATMOSPHERE
+                      : selectedArena === 'courtyard'
+                        ? COURTYARD_ATMOSPHERE
+                        : DEFAULT_ATMOSPHERE_CONFIG;
       atmosphereRef.current.setParams(preset);
     }
   }, [mode, puzzle?.id, sceneVisit, selectedCompanion, selectedCosmetic, selectedArena, colorblindPatterns, graphicsQuality, locale]);

@@ -311,6 +311,32 @@ export const ARENAS: ArenaMeta[] = [
     accentColor: '#5B8993',
     unlockStars: 0,
   },
+  {
+    id: 'garden',
+    order: 8,
+    nameKey: 'arena.garden.name',
+    descKey: 'arena.garden.desc',
+    previewImage: './assets/ui/arena_garden.png',
+    skyTop: '#76C1E2',
+    skyMid: '#CAE7F2',
+    skyBottom: '#F9EAD4',
+    primaryColor: '#8EC460',
+    accentColor: '#D68FC4',
+    unlockStars: 0,
+  },
+  {
+    id: 'courtyard',
+    order: 9,
+    nameKey: 'arena.courtyard.name',
+    descKey: 'arena.courtyard.desc',
+    previewImage: './assets/ui/arena_courtyard.png',
+    skyTop: '#4A466D',
+    skyMid: '#9B7188',
+    skyBottom: '#ECA478',
+    primaryColor: '#8C7A72',
+    accentColor: '#C59A55',
+    unlockStars: 0,
+  },
 ];
 
 export const ARENA_BY_ID: Record<ArenaId, ArenaMeta> = ARENAS.reduce(
