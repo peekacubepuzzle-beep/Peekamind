@@ -2273,22 +2273,288 @@ html.high-contrast .about-support {
 
 .fx-spark-item {
   animation: fxSparkFly 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
 }
 
 .ambient-mote {
   animation: fxAmbientMote 8s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .ambient-aurora {
   background: radial-gradient(
     ellipse at center,
-    rgba(165, 130, 255, 0.58) 0%,
-    rgba(92, 66, 190, 0.25) 45%,
+    rgba(165, 130, 255, 0.54) 0%,
+    rgba(92, 66, 190, 0.22) 45%,
     transparent 74%
   );
   animation: fxAuroraPulse 6.5s ease-in-out infinite;
+}
+
+/* ==== VICTORY, MISS, LOSE & DIALOG IMPACT FX (transform & opacity only!) ==== */
+html.tab-hidden *,
+html.tab-hidden *::before,
+html.tab-hidden *::after {
+  animation-play-state: paused !important;
+}
+
+@keyframes fxVignetteWin {
+  0% { opacity: 0; transform: scale(0.92); }
+  20% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+
+@keyframes fxVignetteMiss {
+  0% { opacity: 0; }
+  18% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+@keyframes fxShockwave {
+  0% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.22); }
+  65% { opacity: 0.42; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.85); }
+}
+
+@keyframes fxConfettiBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.35) rotate(0deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(calc(var(--cx) * 0.72), calc(var(--cy) * 0.86)) scale(1.1) rotate(calc(var(--cr) * 0.45));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--cx), calc(var(--cy) + 175px)) scale(0.45) rotate(var(--cr));
+  }
+}
+
+@keyframes fxSunburstBloom {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(-42deg); }
+  22% { opacity: 0.72; transform: translate(-50%, -50%) scale(1.08) rotate(-14deg); }
+  68% { opacity: 0.46; transform: translate(-50%, -50%) scale(1.02) rotate(12deg); }
+  100% { opacity: 0.22; transform: translate(-50%, -50%) scale(1) rotate(24deg); }
+}
+
+@keyframes fxVictoryBackdrop {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes fxVictoryModalSlam {
+  0% { opacity: 0; transform: translateY(44px) scale(0.72); }
+  46% { opacity: 1; transform: translateY(-10px) scale(1.055); }
+  72% { transform: translateY(4px) scale(0.975); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fxStarSlam {
+  0% { opacity: 0; transform: scale(2.35) rotate(-52deg) translateY(-28px); }
+  54% { opacity: 1; transform: scale(0.86) rotate(8deg) translateY(4px); }
+  78% { transform: scale(1.14) rotate(-4deg) translateY(-4px); }
+  100% { opacity: 1; transform: scale(1) rotate(var(--star-rot, 0deg)) translateY(var(--star-y, 0px)); }
+}
+
+@keyframes fxStarHalo {
+  0% { opacity: 0; transform: scale(0.25); }
+  40% { opacity: 0.85; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.95); }
+}
+
+@keyframes fxTrophySlam {
+  0% { opacity: 0; transform: translateY(28px) scale(0.32) rotate(-12deg); }
+  48% { opacity: 1; transform: translateY(-12px) scale(1.16) rotate(5deg); }
+  72% { transform: translateY(3px) scale(0.95) rotate(-2deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes fxChipPop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.78); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fxMissShake {
+  0%, 100% { transform: translateX(0); }
+  16% { transform: translateX(-8px) rotate(-1deg); }
+  34% { transform: translateX(7px) rotate(1deg); }
+  52% { transform: translateX(-5px) rotate(-0.6deg); }
+  70% { transform: translateX(4px) rotate(0.4deg); }
+  86% { transform: translateX(-2px); }
+}
+
+@keyframes fxCorrectPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.08); }
+  68% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fxHeartLost {
+  0% { transform: scale(1) rotate(0deg); opacity: 1; }
+  22% { transform: scale(1.38) rotate(-16deg); opacity: 1; }
+  48% { transform: scale(0.76) rotate(14deg) translateY(3px); opacity: 0.7; }
+  75% { transform: scale(1.08) rotate(-6deg); opacity: 0.85; }
+  100% { transform: scale(1) rotate(0deg); opacity: 0.8; }
+}
+
+@keyframes fxHeartEmptyDrop {
+  0% { opacity: 0; transform: translateY(-26px) scale(1.25) rotate(-14deg); }
+  55% { opacity: 1; transform: translateY(4px) scale(0.92) rotate(8deg); }
+  78% { transform: translateY(-3px) scale(1.04) rotate(-4deg); }
+  100% { opacity: 0.8; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes fxDialogEnter {
+  0% { opacity: 0; transform: translateY(28px) scale(0.84); }
+  56% { opacity: 1; transform: translateY(-6px) scale(1.03); }
+  82% { transform: translateY(2px) scale(0.99); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.fx-vignette-win {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 240, 148, 0.52) 0%, rgba(72, 235, 138, 0.24) 42%, rgba(255, 214, 70, 0.08) 70%, transparent 100%);
+  animation: fxVignetteWin 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.fx-vignette-miss {
+  background: radial-gradient(circle at 50% 50%, transparent 38%, rgba(255, 92, 68, 0.32) 78%, rgba(208, 42, 32, 0.56) 100%);
+  animation: fxVignetteMiss 580ms ease-out forwards;
+}
+
+.fx-vignette-empty {
+  background: radial-gradient(circle at 50% 50%, transparent 24%, rgba(220, 62, 68, 0.36) 66%, rgba(88, 22, 68, 0.72) 100%);
+  animation: fxVignetteMiss 880ms ease-out forwards;
+}
+
+.fx-shockwave {
+  border-radius: 999px;
+  pointer-events: none;
+  animation: fxShockwave 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.fx-shockwave-win {
+  border: 6px solid rgba(255, 232, 108, 0.92);
+}
+
+.fx-shockwave-win-2 {
+  border: 4px solid rgba(92, 245, 148, 0.85);
+  animation-delay: 110ms;
+  animation-duration: 860ms;
+}
+
+.fx-shockwave-miss {
+  border: 5px solid rgba(255, 114, 98, 0.78);
+  animation-duration: 680ms;
+}
+
+.fx-confetti-piece {
+  pointer-events: none;
+  animation: fxConfettiBurst 1220ms cubic-bezier(0.12, 0.82, 0.24, 1) both;
+}
+
+.fx-victory-backdrop {
+  background: radial-gradient(circle at 50% 40%, rgba(112, 74, 196, 0.72) 0%, rgba(28, 16, 62, 0.82) 56%, rgba(14, 8, 34, 0.9) 100%);
+  animation: fxVictoryBackdrop 240ms ease-out both;
+}
+
+.fx-victory-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  width: 340px;
+  height: 340px;
+  border-radius: 999px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 230, 106, 0.44) 0deg 14deg,
+    rgba(255, 230, 106, 0) 14deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.5) 45%, transparent 72%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.5) 45%, transparent 72%);
+  animation: fxSunburstBloom 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  pointer-events: none;
+}
+
+.fx-victory-modal-slam {
+  animation: fxVictoryModalSlam 520ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
+}
+
+.fx-star-slam {
+  animation: fxStarSlam 620ms cubic-bezier(0.22, 1.36, 0.36, 1) both;
+  animation-delay: var(--star-delay, 120ms);
+}
+
+.fx-star-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 234, 112, 0.9) 0%, rgba(255, 198, 48, 0.36) 46%, transparent 72%);
+  animation: fxStarHalo 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--star-delay, 120ms) + 210ms);
+  pointer-events: none;
+}
+
+.fx-trophy-slam {
+  animation: fxTrophySlam 680ms cubic-bezier(0.22, 1.34, 0.36, 1) 160ms both;
+}
+
+.fx-chip-pop {
+  animation: fxChipPop 420ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+  animation-delay: var(--chip-delay, 240ms);
+}
+
+.fx-miss-shake {
+  animation: fxMissShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.fx-correct-pop {
+  animation: fxCorrectPop 360ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
+}
+
+.fx-heart-lost {
+  animation: fxHeartLost 520ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.fx-heart-empty-drop {
+  animation: fxHeartEmptyDrop 560ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  animation-delay: calc(var(--heart-i, 0) * 110ms + 90ms);
+}
+
+.game-puzzle-option[data-choice-tone="wrong"] {
+  animation: fxMissShake 400ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.game-puzzle-option[data-choice-tone="correct"] {
+  animation: fxCorrectPop 380ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
+}
+
+.puzzle-life-dialog[open],
+.game-hint-dialog[open],
+.settings-reset-dialog[open] {
+  animation: fxDialogEnter 380ms cubic-bezier(0.22, 1.26, 0.36, 1) both;
+}
+
+.puzzle-life-dialog[open]::backdrop,
+.game-hint-dialog[open]::backdrop,
+.settings-reset-dialog[open]::backdrop {
+  animation: fxBackdropIn 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-vignette-win,
+  .fx-vignette-miss,
+  .fx-vignette-empty,
+  .fx-shockwave,
+  .fx-confetti-piece,
+  .fx-victory-sunburst,
+  .fx-star-halo,
+  .fx-spark-item,
+  .ambient-mote,
+  .ambient-aurora,
+  .fx-shimmer-host::after {
+    animation: none !important;
+  }
 }
 
 .world-parchment-card:hover:not(:disabled) {

@@ -874,12 +874,16 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     buildRef.current.onSimulate?.(attemptSim);
   }, [attemptSim]);
 
-  // Trigger companion reactions
+  // Trigger companion reactions + zero-allocation micro camera shake on miss
   useEffect(() => {
     if (!reactionSignal || !buildRef.current) return;
     for (const c of buildRef.current.companions) {
       c.expression = reactionSignal.expr;
       c.expressionTimer = reactionSignal.expr === 'celebrate' ? 3.5 : 1.5;
+    }
+    if (reactionSignal.expr === 'gentle_miss' && !reducedMotionRef.current) {
+      camShakeRef.current.amp = Math.max(camShakeRef.current.amp, 0.06);
+      camShakeRef.current.phase = 0;
     }
   }, [reactionSignal]);
 
@@ -899,9 +903,13 @@ export const PeekamindStage: React.FC<PeekamindStageProps> = ({
     }
   }, [companionCue, mode]);
 
-  // Trigger GPU victory star + emerald-coral spark + confetti burst
+  // Trigger GPU victory star + emerald-coral spark + confetti burst + celebratory punch
   useEffect(() => {
     if (confettiSignal <= 0 || !particleSystemRef.current) return;
+    if (!reducedMotionRef.current) {
+      camShakeRef.current.amp = Math.max(camShakeRef.current.amp, 0.09);
+      camShakeRef.current.phase = 0;
+    }
     const ps = particleSystemRef.current;
     const pivotPos = new THREE.Vector3(0, 2.1, 0);
     const mascot = buildRef.current?.companionActivity?.rig ?? buildRef.current?.companions[0];

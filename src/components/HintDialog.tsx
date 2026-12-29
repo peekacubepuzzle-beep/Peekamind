@@ -57,7 +57,7 @@ export const HintDialog: React.FC<HintDialogProps> = ({ puzzle, locale, progress
   return (
     <dialog ref={dialogRef} className="game-hint-dialog popup-parchment" aria-labelledby="guided-hints-title"
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-      <div className="puzzle-life-title game-hint-title">
+      <div className="puzzle-life-title game-hint-title fx-ribbon-drop">
         <img src="./assets/ui/journey/ribbon_gold.webp" alt="" aria-hidden="true" draggable={false} />
         <h2 className="popup-text-gold" id="guided-hints-title">{t(locale, unlocked ? 'hint.answer_revealed' : 'hint.title')}</h2>
       </div>
@@ -65,7 +65,7 @@ export const HintDialog: React.FC<HintDialogProps> = ({ puzzle, locale, progress
         <p className="game-hint-note">{t(locale, 'hint.free_note')}</p>
         {tiers}
       </>}
-      <section className="popup-well game-hint-answer" aria-labelledby={unlocked ? "guided-hints-title" : "guided-answer-title"}>
+      <section className={`popup-well game-hint-answer ${unlocked ? 'fx-feedback-pop' : ''}`} aria-labelledby={unlocked ? "guided-hints-title" : "guided-answer-title"}>
         {solution ? (
           <SolutionWalkthrough solution={solution} locale={locale} paid />
         ) : <>

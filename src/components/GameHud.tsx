@@ -339,17 +339,17 @@ export const GameHud: React.FC<GameHudProps> = ({
               </p>
               {feedback && (
                 <span
-                  key={feedback.text}
+                  key={`${feedback.kind}-${feedback.text}`}
                   role="status"
-                  className={`fx-feedback-pop text-[11.5px] sm:text-xs font-extrabold shrink-0 ${
-                    feedback.kind === 'correct'
-                      ? 'text-[#169B4D]'
-                      : feedback.kind === 'gentle_miss'
-                        ? 'text-[#C8381E]'
+                  className={`${
+                    feedback.kind === 'gentle_miss'
+                      ? 'fx-miss-shake text-[#C8381E]'
+                      : feedback.kind === 'correct'
+                        ? 'fx-correct-pop text-[#169B4D]'
                         : feedback.kind === 'simulating'
-                          ? 'text-[#166BC2] animate-pulse'
-                          : 'text-[#5A4A82]'
-                  }`}
+                          ? 'fx-feedback-pop text-[#166BC2] animate-pulse'
+                          : 'fx-feedback-pop text-[#5A4A82]'
+                  } text-[11.5px] sm:text-xs font-extrabold shrink-0`}
                 >
                   {feedback.text}
                 </span>

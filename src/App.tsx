@@ -62,7 +62,7 @@ import { GameHud } from './components/GameHud';
 import { LanguagePickerScreen } from './components/LanguagePickerScreen';
 import { MenuScreens } from './components/MenuScreens';
 import { PeekamindLogo } from './components/PeekamindLogo';
-import { UiFxLayer } from './components/UiFxLayer';
+import { AnimatedScore, GameplayImpactFx, UiFxLayer, VictoryBurstFx, type ImpactCueKind } from './components/UiFxLayer';
 import { applySceneAction, coinTotal, createSceneDraft, type SceneAction, type SceneDraft } from './core/sceneInteraction';
 import { createSceneTutorial, applyTutorialAction, type SceneTutorialSession } from './core/sceneTutorial';
 import { SceneTutorialOverlay } from './components/SceneTutorialOverlay';
@@ -139,6 +139,8 @@ export default function App() {
   const [reactionSignal, setReactionSignal] = useState<{ expr: ExpressionType; seq: number } | null>(null);
   const [attemptSim, setAttemptSim] = useState<AttemptSimulation | null>(null);
   const [confettiSignal, setConfettiSignal] = useState(0);
+  const [impactCue, setImpactCue] = useState<{ kind: ImpactCueKind; seq: number } | null>(null);
+  const impactSeqRef = useRef(0);
   const [cameraResetSignal, setCameraResetSignal] = useState(0);
   const [sceneVisit, setSceneVisit] = useState(0);
   const seqRef = useRef(0);
@@ -219,6 +221,11 @@ export default function App() {
     setReactionSignal({ expr, seq: seqRef.current });
   }, []);
 
+  const triggerImpact = useCallback((kind: ImpactCueKind) => {
+    impactSeqRef.current += 1;
+    setImpactCue({ kind, seq: impactSeqRef.current });
+  }, []);
+
   // Sync audio & accessibility classes on <html>
   useEffect(() => {
     audioManager.applySettings(save.settings);
@@ -257,6 +264,7 @@ export default function App() {
       setPaused(false);
       setHintsOpen(false);
       setResultModal(null);
+      setImpactCue(null);
       audioManager.playClick();
       setRoute(target);
     },
@@ -321,6 +329,7 @@ export default function App() {
       setAttemptSim(null);
       setFeedback(null);
       setResultModal(null);
+      setImpactCue(null);
       updateSceneDraft(createSceneDraft(puzzle));
       updateTutorial(createSceneTutorial(puzzle, locale));
       setSceneVisit(n => n + 1);
@@ -389,6 +398,7 @@ export default function App() {
           attemptBusyRef.current = false;
           audioManager.playGentleMiss();
           triggerReaction('gentle_miss');
+          triggerImpact('empty');
           emitCompanion('empty');
           return;
         }
@@ -502,6 +512,7 @@ export default function App() {
         const tId = window.setTimeout(() => {
           audioManager.playGentleMiss();
           triggerReaction('gentle_miss');
+          triggerImpact('miss');
           emitCompanion('miss');
           setFeedback({ kind: 'gentle_miss', text: `${buildPhysicalMessage(false)} ${t(locale, 'life.miss')}` });
           setSimulating(false);
@@ -564,6 +575,7 @@ export default function App() {
       const tCelebrate = window.setTimeout(() => {
         audioManager.playSuccess();
         triggerReaction('celebrate');
+        triggerImpact('win');
         emitCompanion(saved.newCompanionMemories.length ? 'memory' : 'win');
         setConfettiSignal((n) => n + 1);
         setFeedback({ kind: 'correct', text: buildPhysicalMessage(true) });
@@ -614,6 +626,7 @@ export default function App() {
       updateSceneDraft,
       solved,
       triggerReaction,
+      triggerImpact,
       emitCompanion,
     ],
   );
@@ -709,6 +722,7 @@ export default function App() {
       setFeedback({ kind: 'info', text: t(locale, 'life.challenge_rewarded') });
       audioManager.playSuccess();
       triggerReaction('happy');
+      triggerImpact('win');
       emitCompanion('recovered');
     } else if (update.snapshot.phase === 'cancelled') {
       cancelBrainChallenge();
@@ -892,8 +906,9 @@ export default function App() {
         tutorialFocus={route === 'playing' && !gameplayInputLocked ? tutorial?.steps[tutorial.index]?.focus : undefined}
       />}
 
-      {/* Global GPU-only tap sparkle bursts & silky route flash */}
+      {/* Global GPU-only tap sparkle bursts, win/miss impacts & silky route flash */}
       <UiFxLayer reducedMotion={save.settings.reducedMotion} />
+      <GameplayImpactFx cue={impactCue} reducedMotion={save.settings.reducedMotion} />
       {!save.settings.reducedMotion && (
         <div
           key={`flash-${route}`}
@@ -1445,43 +1460,64 @@ export default function App() {
         </div>
       )}
 
-      {/* VICTORY! RESULT MODAL MATCHING APPROVED MOCKUP */}
+      {/* VICTORY! RESULT MODAL WITH SUNBURST, CONFETTI, STAR HALOS & SCORE ROLL-UP */}
       {resultModal && activePuzzle && route === 'playing' && (
-        <div className="fx-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-[#1A1238]/72 p-3 sm:p-4">
-          <div className="fx-modal-spring relative w-full max-w-[min(390px,calc(100vw-24px))]">
-            <div className="relative flex max-h-[86dvh] flex-col popup-parchment px-4 sm:px-5 pb-4 sm:pb-5 pt-2 text-center">
-              {/* 3 Arched Gleaming Golden Stars ABOVE the ribbon (sequential pop-in!) */}
+        <div className="fx-victory-backdrop fixed inset-0 z-40 flex items-center justify-center overflow-hidden p-3 sm:p-4">
+          <div className="fx-victory-modal-slam relative w-full max-w-[min(390px,calc(100vw-24px))]">
+            {!save.settings.reducedMotion && (
+              <>
+                <div aria-hidden="true" className="fx-victory-sunburst" />
+                <VictoryBurstFx reducedMotion={save.settings.reducedMotion} stars={resultModal.stars} />
+              </>
+            )}
+            <div className="relative z-10 flex max-h-[86dvh] flex-col popup-parchment px-4 sm:px-5 pb-4 sm:pb-5 pt-2 text-center">
+              {/* 3 Arched Gleaming Golden Stars ABOVE the ribbon (sequential slam + halo ring!) */}
               <div className="relative -mt-14 sm:-mt-16 shrink-0 flex items-end justify-center gap-1 select-none pointer-events-none">
-                <img
-                  src="./assets/ui/star_gold.png?v=3"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  style={{ '--star-rot': '-14deg', '--star-y': '12px', '--star-delay': '140ms' } as React.CSSProperties}
-                  className={`fx-star-pop h-14 w-14 sm:h-16 sm:w-16 object-contain drop-shadow-[0_4px_12px_rgba(255,204,40,0.85)] ${
-                    resultModal.stars >= 1 ? '' : 'grayscale opacity-45'
-                  }`}
-                />
-                <img
-                  src="./assets/ui/star_gold.png?v=3"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  style={{ '--star-rot': '0deg', '--star-y': '-4px', '--star-delay': '280ms' } as React.CSSProperties}
-                  className={`fx-star-pop h-20 w-20 sm:h-24 sm:w-24 -mb-1 z-10 object-contain drop-shadow-[0_6px_16px_rgba(255,212,64,0.95)] ${
-                    resultModal.stars >= 2 ? '' : 'grayscale opacity-45'
-                  }`}
-                />
-                <img
-                  src="./assets/ui/star_gold.png?v=3"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  style={{ '--star-rot': '14deg', '--star-y': '12px', '--star-delay': '420ms' } as React.CSSProperties}
-                  className={`fx-star-pop h-14 w-14 sm:h-16 sm:w-16 object-contain drop-shadow-[0_4px_12px_rgba(255,204,40,0.85)] ${
-                    resultModal.stars >= 3 ? '' : 'grayscale opacity-45'
-                  }`}
-                />
+                <div className="relative flex items-center justify-center">
+                  {resultModal.stars >= 1 && !save.settings.reducedMotion && (
+                    <span className="fx-star-halo" style={{ '--star-delay': '130ms' } as React.CSSProperties} />
+                  )}
+                  <img
+                    src="./assets/ui/star_gold.png?v=3"
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ '--star-rot': '-14deg', '--star-y': '12px', '--star-delay': '130ms' } as React.CSSProperties}
+                    className={`fx-star-slam relative h-14 w-14 sm:h-16 sm:w-16 object-contain ${
+                      resultModal.stars >= 1 ? '' : 'grayscale opacity-45'
+                    }`}
+                  />
+                </div>
+                <div className="relative z-10 -mb-1 flex items-center justify-center">
+                  {resultModal.stars >= 2 && !save.settings.reducedMotion && (
+                    <span className="fx-star-halo" style={{ '--star-delay': '270ms' } as React.CSSProperties} />
+                  )}
+                  <img
+                    src="./assets/ui/star_gold.png?v=3"
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ '--star-rot': '0deg', '--star-y': '-4px', '--star-delay': '270ms' } as React.CSSProperties}
+                    className={`fx-star-slam relative h-20 w-20 sm:h-24 sm:w-24 object-contain ${
+                      resultModal.stars >= 2 ? '' : 'grayscale opacity-45'
+                    }`}
+                  />
+                </div>
+                <div className="relative flex items-center justify-center">
+                  {resultModal.stars >= 3 && !save.settings.reducedMotion && (
+                    <span className="fx-star-halo" style={{ '--star-delay': '410ms' } as React.CSSProperties} />
+                  )}
+                  <img
+                    src="./assets/ui/star_gold.png?v=3"
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ '--star-rot': '14deg', '--star-y': '12px', '--star-delay': '410ms' } as React.CSSProperties}
+                    className={`fx-star-slam relative h-14 w-14 sm:h-16 sm:w-16 object-contain ${
+                      resultModal.stars >= 3 ? '' : 'grayscale opacity-45'
+                    }`}
+                  />
+                </div>
               </div>
 
               {/* Arched Golden Ribbon Banner + Red Circular Close X (unclipped!) */}
@@ -1516,19 +1552,37 @@ export default function App() {
 
               {/* Scrollable middle section so small phones still fit cleanly */}
               <div className="peek-scroll flex-1 overflow-y-auto px-1.5 pt-1.5 pb-4">
-                {/* Hero Golden Trophy with Confetti */}
+                {/* Hero Golden Trophy with impact slam + sparkle accents */}
                 <div className="relative flex items-center justify-center">
+                  {!save.settings.reducedMotion && (
+                    <>
+                      <img
+                        src="./assets/ui/sparkles_gold.png?v=3"
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="fx-twinkle pointer-events-none absolute -top-1 left-[18%] h-8 w-8 object-contain"
+                      />
+                      <img
+                        src="./assets/ui/sparkles_gold.png?v=3"
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="fx-twinkle-slow pointer-events-none absolute bottom-1 right-[18%] h-7 w-7 -scale-x-100 object-contain"
+                      />
+                    </>
+                  )}
                   <img
                     src="./assets/ui/victory_trophy.png?v=3"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className="fx-trophy-float h-28 sm:h-32 w-auto select-none object-contain drop-shadow-[0_6px_16px_rgba(220,148,10,0.42)]"
+                    className="fx-trophy-slam h-28 sm:h-32 w-auto select-none object-contain"
                   />
                 </div>
 
-              {/* Reward Tray (real earned Score, Stars, Attempts/Best) */}
-              <div className="popup-well mt-1 flex items-center justify-around px-3 py-2.5">
+              {/* Reward Tray (real earned Score with smooth roll-up, Stars, Attempts/Best) */}
+              <div className="popup-well fx-chip-pop mt-1 flex items-center justify-around px-3 py-2.5" style={{ '--chip-delay': '220ms' } as React.CSSProperties}>
                 <div className="flex flex-col items-center gap-0.5">
                   <img
                     src="./assets/ui/icon_coins.png?v=3"
@@ -1538,7 +1592,7 @@ export default function App() {
                     className="h-10 w-10 object-contain drop-shadow-[0_2px_3px_rgba(40,26,10,0.28)]"
                   />
                   <span className="game-text-outline-sm text-sm font-bold tabular-nums">
-                    +{resultModal.score}
+                    <AnimatedScore value={resultModal.score} reducedMotion={save.settings.reducedMotion} />
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-0.5">
@@ -1561,14 +1615,14 @@ export default function App() {
                     draggable={false}
                     className="h-10 w-10 object-contain drop-shadow-[0_2px_3px_rgba(40,26,10,0.28)]"
                   />
-                  <span className="game-text-outline-sm text-sm font-bold tabular-nums">
+                  <span className={`game-text-outline-sm text-sm font-bold tabular-nums ${resultModal.isNewBest ? 'fx-correct-pop text-[#FFE46B]' : ''}`}>
                     {resultModal.isNewBest ? t(locale, 'result.best') : `${attempts} ${t(locale, 'result.try_count')}`}
                   </span>
                 </div>
               </div>
 
               {/* Medal Badge: LEVEL X COMPLETED */}
-              <div className="mt-2.5 flex justify-center">
+              <div className="fx-chip-pop mt-2.5 flex justify-center" style={{ '--chip-delay': '320ms' } as React.CSSProperties}>
                 <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#D4BA8B] bg-[#EFE0C2] px-3.5 py-1.5 shadow-inner">
                   <img
                     src="./assets/ui/icon_medal.png?v=3"
@@ -1590,19 +1644,19 @@ export default function App() {
 
               {save.settings.companionDialogue !== false && <CompanionMessage id={resultModal.companionId}
                 text={companionLine(resultModal.companionId,activePuzzle.mode,resultModal.newCompanionMemories.length?'memory':'win',locale)} />}
-              {resultModal.newCompanionMemories.length > 0 && <div className="companion-memory-notice">
+              {resultModal.newCompanionMemories.length > 0 && <div className="companion-memory-notice fx-chip-pop" style={{ '--chip-delay': '380ms' } as React.CSSProperties}>
                 <img src="./assets/ui/journey/history_book.webp" alt="" />
                 <span>{locale==='id-ID'?'Kenangan baru tersimpan':'New memories saved'} · {resultModal.newCompanionMemories.length}</span>
               </div>}
 
               {resultModal.newAchievements.length > 0 && (
-                <div className="mt-2 rounded-xl border-2 border-[#25AE28] bg-[#E5FCEF] px-3 py-1.5 text-xs font-extrabold text-[#169B4D]">
+                <div className="fx-shimmer-host fx-chip-pop mt-2 rounded-xl border-2 border-[#25AE28] bg-[#E5FCEF] px-3 py-1.5 text-xs font-extrabold text-[#169B4D]" style={{ '--chip-delay': '420ms' } as React.CSSProperties}>
                   {t(locale, 'result.achievement_unlocked')}
                 </div>
               )}
 
               {/* Compact Visual Learning Explanation */}
-              <div className="popup-well mt-2.5 p-3 text-left space-y-1">
+              <div className="popup-well fx-chip-pop mt-2.5 p-3 text-left space-y-1" style={{ '--chip-delay': '460ms' } as React.CSSProperties}>
                 <div className="font-display text-xs font-bold uppercase tracking-wider text-[#6A578D]">
                   {t(locale, 'result.why_worked')} — {resultModal.phrase}
                 </div>
@@ -1612,7 +1666,7 @@ export default function App() {
               </div>
 
               {/* Bottom Action Buttons (pinned below scroll area): wide glossy green NEXT + square gold Retry button */}
-              <div className="mt-3 shrink-0 flex items-center gap-2.5 px-1 pb-2">
+              <div className="fx-chip-pop mt-3 shrink-0 flex items-center gap-2.5 px-1 pb-2" style={{ '--chip-delay': '360ms' } as React.CSSProperties}>
                 <button
                   onClick={handleNextLevel}
                   className="fx-shimmer-host btn-bevel-green flex min-h-[54px] flex-1 items-center justify-center px-6 py-2"

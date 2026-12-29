@@ -5,15 +5,40 @@ import { MAX_PUZZLE_LIVES } from '../core/puzzleLives';
 import { t } from '../core/i18n';
 import { LocaleCode } from '../core/types';
 
-export const LifeHearts: React.FC<{ lives: number; locale: LocaleCode; large?: boolean }> = ({ lives, locale, large = false }) => (
-  <div className={`puzzle-life-hearts ${large ? 'puzzle-life-hearts-large' : ''}`} role="img" aria-label={`${t(locale, 'life.label')}: ${lives}/${MAX_PUZZLE_LIVES}`}>
-    {Array.from({ length: MAX_PUZZLE_LIVES }, (_, index) => (
-      <img key={index} src="./assets/ui/orb_heart.png?v=3" alt="" aria-hidden="true" draggable={false}
-        className={index < lives ? 'puzzle-life-full' : 'puzzle-life-empty'} />
-    ))}
-    {!large && <span aria-hidden="true">{lives}/{MAX_PUZZLE_LIVES}</span>}
-  </div>
-);
+export const LifeHearts: React.FC<{ lives: number; locale: LocaleCode; large?: boolean }> = ({ lives, locale, large = false }) => {
+  const prevLivesRef = useRef(lives);
+  const lostIndex = lives < prevLivesRef.current ? lives : -1;
+  useEffect(() => {
+    prevLivesRef.current = lives;
+  }, [lives]);
+
+  return (
+    <div className={`puzzle-life-hearts ${large ? 'puzzle-life-hearts-large' : ''}`} role="img" aria-label={`${t(locale, 'life.label')}: ${lives}/${MAX_PUZZLE_LIVES}`}>
+      {Array.from({ length: MAX_PUZZLE_LIVES }, (_, index) => {
+        const isLostNow = !large && index === lostIndex;
+        const cls = index < lives
+          ? 'puzzle-life-full'
+          : large
+            ? 'puzzle-life-empty fx-heart-empty-drop'
+            : isLostNow
+              ? 'puzzle-life-empty fx-heart-lost'
+              : 'puzzle-life-empty';
+        return (
+          <img
+            key={`${index}-${isLostNow ? 'lost' : index < lives ? 'full' : 'empty'}`}
+            src="./assets/ui/orb_heart.png?v=3"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            style={large ? ({ '--heart-i': index } as React.CSSProperties) : undefined}
+            className={cls}
+          />
+        );
+      })}
+      {!large && <span aria-hidden="true">{lives}/{MAX_PUZZLE_LIVES}</span>}
+    </div>
+  );
+};
 
 const LifeReward: React.FC = () => (
   <span className="puzzle-life-reward"><img src="./assets/ui/orb_heart.png?v=3" alt="" draggable={false} /> +1</span>
@@ -37,7 +62,7 @@ export const BrainChallengePanel: React.FC<BrainChallengePanelProps> = ({ locale
   useEffect(() => { titleRef.current?.focus(); }, [question.id, phase]);
 
   return <>
-    <div className="puzzle-life-title">
+    <div className="puzzle-life-title fx-ribbon-drop">
       <img src="./assets/ui/journey/ribbon_gold.webp" alt="" draggable={false} aria-hidden="true" />
       <h2 className="popup-text-gold brain-challenge-heading" id="no-lives-title" ref={titleRef} tabIndex={-1}>{t(locale, 'life.challenge_title')}</h2>
     </div>
@@ -49,12 +74,12 @@ export const BrainChallengePanel: React.FC<BrainChallengePanelProps> = ({ locale
     </div>
     <div className="brain-challenge-progress" aria-hidden="true">
       {Array.from({ length: BRAIN_CHALLENGE_LENGTH }, (_, index) =>
-        <span key={index} className={`brain-challenge-step ${index < completed ? 'is-complete' : index === completed && phase === 'question' ? 'is-current' : ''}`}>
+        <span key={index} className={`brain-challenge-step ${index < completed ? 'is-complete fx-correct-pop' : index === completed && phase === 'question' ? 'is-current' : ''}`}>
           {index < completed ? <Check size={18} strokeWidth={3} /> : index + 1}
         </span>
       )}
     </div>
-    {phase === 'question' ? <>
+    {phase === 'question' ? <div key={`q-${question.id}`} className="fx-feedback-pop space-y-2.5">
       <p className="brain-challenge-rule" id="no-lives-description">{t(locale, 'life.challenge_rule')}</p>
       <div className="popup-well brain-challenge-question">
         <p className="brain-challenge-category">{questionNumber}/{BRAIN_CHALLENGE_LENGTH} · {t(locale, `life.challenge_category_${question.category}`)}</p>
@@ -71,27 +96,27 @@ export const BrainChallengePanel: React.FC<BrainChallengePanelProps> = ({ locale
           </button>
         )}
       </div>
-    </> : phase === 'next' ? <>
+    </div> : phase === 'next' ? <div key={`n-${question.id}`} className="fx-feedback-pop space-y-2.5">
       <div className="popup-well brain-challenge-result" role="status" id="no-lives-description">
-        <span className="brain-challenge-success"><Check size={30} strokeWidth={3.5} /></span>
+        <span className="brain-challenge-success fx-correct-pop"><Check size={30} strokeWidth={3.5} /></span>
         <h3>{t(locale, 'life.challenge_correct')}</h3>
         <p>{t(locale, 'life.challenge_keep_going')}</p>
       </div>
       {companionSupport}
-      <button type="button" className="game-btn game-btn-green puzzle-life-watch" onClick={() => onNext(question.id)}>
+      <button type="button" className="fx-shimmer-host game-btn game-btn-green puzzle-life-watch w-full" onClick={() => onNext(question.id)}>
         <span className="game-text-outline-sm">{t(locale, 'life.challenge_next')}</span><ChevronRight size={22} />
       </button>
-    </> : <>
+    </div> : <div key={`f-${question.id}`} className="fx-miss-shake space-y-2.5">
       <div className="popup-well brain-challenge-result" role="status" id="no-lives-description">
         <span className="brain-challenge-miss"><Brain size={31} strokeWidth={2.2} /></span>
         <h3>{t(locale, 'life.challenge_failed')}</h3>
         <p>{t(locale, 'life.challenge_failed_body')}</p>
       </div>
       {companionSupport}
-      <button type="button" className="game-btn game-btn-purple puzzle-life-watch" onClick={onRetry}>
+      <button type="button" className="game-btn game-btn-purple puzzle-life-watch w-full" onClick={onRetry}>
         <span className="game-text-outline-sm">{t(locale, 'life.challenge_retry')}</span>
       </button>
-    </>}
+    </div>}
     <button type="button" className="game-btn game-btn-cream puzzle-life-exit" onClick={onBack}>{t(locale, 'life.challenge_back')}</button>
   </>;
 };
@@ -132,14 +157,14 @@ export const NoLivesDialog: React.FC<NoLivesDialogProps> = ({
       onCancel={(event) => { event.preventDefault(); if (!loading) (challenge ? onChallengeBack() : onExit()); }}>
       {challenge ? <BrainChallengePanel locale={locale} challenge={challenge} onAnswer={onChallengeAnswer}
         onNext={onChallengeNext} onRetry={onStartChallenge} onBack={onChallengeBack} companionSupport={companionSupport} /> : <>
-        <div className="puzzle-life-title">
+        <div className="puzzle-life-title fx-ribbon-drop">
           <img src="./assets/ui/journey/ribbon_gold.webp" alt="" draggable={false} aria-hidden="true" />
           <h2 className="popup-text-gold" id="no-lives-title">{t(locale, 'life.empty_title')}</h2>
         </div>
         <LifeHearts lives={0} locale={locale} large />
-        <p className="puzzle-life-description" id="no-lives-description">{t(locale, 'life.empty_body')}</p>
+        <p className="puzzle-life-description fx-chip-pop" style={{ '--chip-delay': '180ms' } as React.CSSProperties} id="no-lives-description">{t(locale, 'life.empty_body')}</p>
         {companionSupport}
-        <button type="button" className="game-btn game-btn-green puzzle-life-watch" disabled={loading || !adsSupported} onClick={onWatchAd}>
+        <button type="button" className="game-btn game-btn-green puzzle-life-watch fx-chip-pop" style={{ '--chip-delay': '240ms' } as React.CSSProperties} disabled={loading || !adsSupported} onClick={onWatchAd}>
           <Play aria-hidden="true" size={25} fill="currentColor" />
           <span className="game-text-outline-sm">{loading ? t(locale, 'hint.ad_loading') : t(locale, 'life.watch_ad')}</span>
           {!loading && <LifeReward />}
