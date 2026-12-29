@@ -99,7 +99,7 @@ export interface WorldMeta {
   ambientNote: number;
 }
 
-export type ArenaId = 'classic' | 'cloudspire' | 'amphitheater' | 'meadow' | 'village';
+export type ArenaId = 'classic' | 'cloudspire' | 'amphitheater' | 'meadow' | 'village' | 'harbor' | 'clockwork';
 
 export interface ArenaMeta {
   id: ArenaId;

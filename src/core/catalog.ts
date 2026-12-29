@@ -285,6 +285,32 @@ export const ARENAS: ArenaMeta[] = [
     accentColor: '#C97043',
     unlockStars: 0,
   },
+  {
+    id: 'harbor',
+    order: 6,
+    nameKey: 'arena.harbor.name',
+    descKey: 'arena.harbor.desc',
+    previewImage: './assets/ui/arena_harbor.png',
+    skyTop: '#67BCD4',
+    skyMid: '#B2E1E8',
+    skyBottom: '#F6DFC3',
+    primaryColor: '#B88456',
+    accentColor: '#48B6C8',
+    unlockStars: 0,
+  },
+  {
+    id: 'clockwork',
+    order: 7,
+    nameKey: 'arena.clockwork.name',
+    descKey: 'arena.clockwork.desc',
+    previewImage: './assets/ui/arena_clockwork.png',
+    skyTop: '#3E8CAC',
+    skyMid: '#9CC1C2',
+    skyBottom: '#ECC697',
+    primaryColor: '#C59A55',
+    accentColor: '#5B8993',
+    unlockStars: 0,
+  },
 ];
 
 export const ARENA_BY_ID: Record<ArenaId, ArenaMeta> = ARENAS.reduce(

@@ -10,6 +10,8 @@ import { buildCloudspireCitadel } from './arenas/cloudspireCitadel';
 import { buildCascadeAmphitheater } from './arenas/cascadeAmphitheater';
 import { buildMeadowRailway } from './arenas/meadowRailway';
 import { buildVillageSquare } from './arenas/villageSquare';
+import { buildHarborPier } from './arenas/harborPier';
+import { buildClockworkDeck } from './arenas/clockworkDeck';
 import {
   makeAwningStripeTexture,
   makeClayNoiseTexture,
@@ -119,6 +121,10 @@ export function buildTitleDiorama(
     buildMeadowRailway(ctx, maxAniso);
   } else if (arenaId === 'village') {
     buildVillageSquare(ctx, maxAniso);
+  } else if (arenaId === 'harbor') {
+    buildHarborPier(ctx, maxAniso);
+  } else if (arenaId === 'clockwork') {
+    buildClockworkDeck(ctx, maxAniso);
   } else {
     addFloatingIslandBase(ctx.group, '#D4C2A3', 8.6, 6.4, maxAniso);
   }
@@ -240,6 +246,10 @@ export function buildPuzzleDiorama(
     buildMeadowRailway(ctx, maxAniso);
   } else if (arenaId === 'village') {
     buildVillageSquare(ctx, maxAniso);
+  } else if (arenaId === 'harbor') {
+    buildHarborPier(ctx, maxAniso);
+  } else if (arenaId === 'clockwork') {
+    buildClockworkDeck(ctx, maxAniso);
   } else {
     addFloatingIslandBase(ctx.group, world.groundColor, 8.8, 6.2, maxAniso);
   }
