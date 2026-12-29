@@ -225,6 +225,7 @@ export const ARENAS: ArenaMeta[] = [
     order: 1,
     nameKey: 'arena.classic.name',
     descKey: 'arena.classic.desc',
+    previewImage: './assets/ui/arena_classic.png',
     skyTop: '#68BBE3',
     skyMid: '#8FD0EC',
     skyBottom: '#B6E2F5',
